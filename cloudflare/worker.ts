@@ -21,7 +21,7 @@ export { MagflowSqliteDO };
 /**
  * Custom Cloudflare Worker entrypoint:
  * - Meneruskan seluruh permintaan HTTP Next.js ke handler hasil build `@opennextjs/cloudflare`.
- * - Mengekspor `MagflowSqliteDO` (SQLite Durable Object 69 tabel di Asia-Pacific).
+ * - Mengekspor `MagflowSqliteDO` (SQLite Durable Object di Asia-Pacific).
  * - Cron tiap jam (`0 * * * *`): tugas terjadwal di lib/server/tugas-terjadwal.ts.
  * - Menjalankan Cron Trigger harian (`15 3 * * *` / 10:15 WIB) untuk:
  *   1. Retensi 90 hari foto absen sesuai UU Pelindungan Data Pribadi.
@@ -73,16 +73,15 @@ type Aset = { fetch: (r: Request) => Promise<Response> };
 const asetDari = (env: CloudflareEnv) => (env as unknown as { ASSETS: Aset }).ASSETS;
 
 /** Tanda rilis ini. Salinan halaman dari rilis lama menunjuk ke berkas yang sudah tidak ada, jadi tidak boleh terpakai. */
-let versiRilis: Promise<string | null> | null = null;
-function bacaVersi(env: CloudflareEnv): Promise<string | null> {
-  versiRilis ??= asetDari(env)
-    .fetch(new Request("https://aset.local/BUILD_ID"))
-    .then(async (r) => (r.ok ? (await r.text()).trim() || null : null))
-    .catch(() => null)
-    .then((v) => {
-      if (!v) versiRilis = null;
-      return v;
-    });
+let versiRilis: string | null = null;
+async function bacaVersi(env: CloudflareEnv): Promise<string | null> {
+  if (versiRilis) return versiRilis;
+  try {
+    const r = await asetDari(env).fetch(new Request("https://aset.local/BUILD_ID"));
+    if (r.ok) versiRilis = (await r.text()).trim() || null;
+  } catch {
+    // Dicoba lagi pada permintaan berikutnya.
+  }
   return versiRilis;
 }
 

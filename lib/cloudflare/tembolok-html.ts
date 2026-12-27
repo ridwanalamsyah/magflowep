@@ -7,6 +7,7 @@ import type { ExecutionContext, KVNamespace } from "@cloudflare/workers-types";
  */
 
 const SEGAR_MS = 60_000;
+const BATAS_SEGAR_MS = 30_000;
 const SIMPAN_ULANG_MS = 12 * 3_600_000;
 const UMUR_KV_DETIK = 86_400;
 const AWALAN = "html/";
@@ -17,7 +18,7 @@ type Penyaji = (r: Request) => Promise<Response>;
 interface Alat { kv: KVNamespace; versi: string; ctx: Pick<ExecutionContext, "waitUntil">; sajikan: Penyaji }
 
 const memori = new Map<string, Salinan>();
-const sedang = new Map<string, Promise<Response>>();
+const disegarkan = new Map<string, number>();
 const tersimpan = new Map<string, { isi: string; pada: number }>();
 
 /** Hanya kunjungan biasa tanpa sesi: bukan pratinjau, bukan pindah halaman di dalam aplikasi, tanpa parameter. */
@@ -39,29 +40,30 @@ function keluar(s: Salinan, asal: string): Response {
   return new Response(s.isi, { status: 200, headers: h });
 }
 
+/**
+ * Setiap permintaan menyusun halamannya sendiri. Workers melarang jawaban (aliran data) milik satu permintaan dipakai
+ * permintaan lain, jadi pengunjung yang datang bersamaan tidak boleh menumpang hasil yang sedang dibuat.
+ */
 async function susun(r: Request, jalur: string, a: Alat): Promise<Response> {
   const kunci = `${AWALAN}${a.versi}${jalur}`;
-  const berjalan = sedang.get(kunci);
-  if (berjalan) return (await berjalan).clone();
-  const kerja = (async () => {
-    // Permintaan bersih: tidak ada kepala pengunjung yang bisa ikut tersimpan di salinan bersama.
-    const res = await a.sajikan(new Request(new URL(jalur, r.url), { headers: { accept: "text/html", "user-agent": r.headers.get("user-agent") ?? "" } }));
-    if (!layakDisimpan(res)) return res;
-    const s: Salinan = { isi: await res.text(), kepala: [...res.headers].filter(([k]) => !["content-length", "content-encoding", "transfer-encoding"].includes(k)), dibuat: Date.now() };
-    memori.set(kunci, s);
-    const lama = tersimpan.get(kunci);
-    if (!lama || lama.isi !== s.isi || Date.now() - lama.pada > SIMPAN_ULANG_MS) {
-      tersimpan.set(kunci, { isi: s.isi, pada: Date.now() });
-      a.ctx.waitUntil(a.kv.put(kunci, JSON.stringify(s), { expirationTtl: UMUR_KV_DETIK }).catch(() => undefined));
-    }
-    return keluar(s, "baru");
-  })();
-  sedang.set(kunci, kerja);
-  try {
-    return (await kerja).clone();
-  } finally {
-    sedang.delete(kunci);
+  // Permintaan bersih: tidak ada kepala pengunjung yang bisa ikut tersimpan di salinan bersama.
+  const res = await a.sajikan(new Request(new URL(jalur, r.url), { headers: { accept: "text/html", "user-agent": r.headers.get("user-agent") ?? "" } }));
+  if (!layakDisimpan(res)) return res;
+  const s: Salinan = { isi: await res.text(), kepala: [...res.headers].filter(([k]) => !["content-length", "content-encoding", "transfer-encoding"].includes(k)), dibuat: Date.now() };
+  memori.set(kunci, s);
+  const lama = tersimpan.get(kunci);
+  if (!lama || lama.isi !== s.isi || Date.now() - lama.pada > SIMPAN_ULANG_MS) {
+    tersimpan.set(kunci, { isi: s.isi, pada: Date.now() });
+    a.ctx.waitUntil(a.kv.put(kunci, JSON.stringify(s), { expirationTtl: UMUR_KV_DETIK }).catch(() => undefined));
   }
+  return keluar(s, "baru");
+}
+
+/** Penyegaran di belakang layar cukup satu dalam satu waktu; tandanya kedaluwarsa sendiri bila penyegaran terputus. */
+function segarkan(r: Request, jalur: string, kunci: string, a: Alat): void {
+  if (Date.now() - (disegarkan.get(kunci) ?? 0) < BATAS_SEGAR_MS) return;
+  disegarkan.set(kunci, Date.now());
+  a.ctx.waitUntil(susun(r, jalur, a).then(() => undefined).catch(() => undefined).finally(() => disegarkan.delete(kunci)));
 }
 
 export async function sajikanHalaman(r: Request, a: Alat): Promise<Response> {
@@ -77,7 +79,7 @@ export async function sajikanHalaman(r: Request, a: Alat): Promise<Response> {
     }
   }
   if (!s || Date.now() - s.dibuat > UMUR_KV_DETIK * 1000) return susun(r, jalur, a);
-  if (Date.now() - s.dibuat > SEGAR_MS) a.ctx.waitUntil(susun(r, jalur, a).then(() => undefined).catch(() => undefined));
+  if (Date.now() - s.dibuat > SEGAR_MS) segarkan(r, jalur, kunci, a);
   return keluar(s, "simpan");
 }
 
@@ -89,4 +91,4 @@ export async function buangSalinan(kv: KVNamespace): Promise<void> {
   await Promise.all(keys.map((k) => kv.delete(k.name)));
 }
 /** Untuk pengujian. */
-export const kosongkanMemori = () => { memori.clear(); tersimpan.clear(); sedang.clear(); };
+export const kosongkanMemori = () => { memori.clear(); tersimpan.clear(); disegarkan.clear(); };

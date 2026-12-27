@@ -19,7 +19,8 @@ export function kunciLayak(nilai: string | undefined | null): string | null {
 }
 
 const NAMA = "rahasia_sesi";
-let janji: Promise<string> | null = null;
+// Yang diingat nilainya, bukan janji yang sedang berjalan: Workers tidak boleh berbagi pekerjaan antarpermintaan.
+let kunciTersimpan: string | null = null;
 
 async function bacaAtauBuat(db: D1Database): Promise<string> {
   const baca = () => db.prepare("SELECT v FROM _magflow_meta WHERE k = ? LIMIT 1").bind(NAMA).first<{ v: string }>();
@@ -32,10 +33,7 @@ async function bacaAtauBuat(db: D1Database): Promise<string> {
   return jadi;
 }
 
-export function kunciDariDatabase(db: D1Database): Promise<string> {
-  janji ??= bacaAtauBuat(db).catch((e) => {
-    janji = null;
-    throw e;
-  });
-  return janji;
+export async function kunciDariDatabase(db: D1Database): Promise<string> {
+  kunciTersimpan ??= await bacaAtauBuat(db);
+  return kunciTersimpan;
 }

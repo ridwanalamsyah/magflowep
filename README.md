@@ -3,12 +3,12 @@
 Aplikasi kerja lapangan (Android Native), Panel Kantor, Portal Klien, dan website resmi **PT. Magflow Elektrindo Persada**.
 Acuan lengkap: [PRD.md](./PRD.md).
 
-**Infrastruktur Produksi (100% Cloudflare):**
-- **Web & API Next.js:** **Cloudflare Workers** (`@opennextjs/cloudflare`)
-- **Database Relasional:** **Cloudflare D1** (SQLite — 69 tabel, skema di `cloudflare/migrations/0001_skema_penuh.sql`)
-- **Penyimpanan Berkas Privat:** **Cloudflare R2** (bucket `fieldops-media`, disajikan terautentikasi lewat `/api/media`)
-- **Autentikasi & Sesi:** **D1 Internal Auth** (PBKDF2-SHA256 + JWT HS256 Web Crypto + rotasi refresh token)
-- **Retensi Foto Absen 90 Hari (UU PDP):** **Cloudflare Cron Triggers** (`15 3 * * *` di `cloudflare/worker.ts`)
+**Infrastruktur produksi (Cloudflare, Worker `magflow`):**
+- **Web & API Next.js:** Cloudflare Workers lewat `@opennextjs/cloudflare`, pintu masuk `cloudflare/worker.ts`
+- **Database:** SQLite di Durable Object `MagflowSqliteDO` (`cloudflare/sqlite-do.ts`). Skema di `cloudflare/migrations/`, diterapkan otomatis saat server pertama kali dibuka setelah rilis
+- **Foto dan berkas:** Workers KV (`MEDIA_KV`), disajikan setelah izin diperiksa lewat `/api/media`
+- **Akun dan sesi:** PBKDF2-SHA256, JWT HS256, dan kode dua langkah (TOTP)
+- **Tugas terjadwal:** tiap jam (`0 * * * *`) dan harian 10.15 WIB (`15 3 * * *`: cadangan database, hapus foto absen lebih dari 90 hari)
 
 ## Ringkasan Rute
 
@@ -17,41 +17,19 @@ Acuan lengkap: [PRD.md](./PRD.md).
 - **Panel Kantor:** `/kantor`, `/kantor/proyek`, `/kantor/tim`, `/kantor/tim/absensi`, `/kantor/akses`, `/kantor/payroll`, `/kantor/rekrutmen`, `/kantor/keuangan`, `/kantor/dana`, `/kantor/penjualan`, `/kantor/layanan`, `/kantor/gudang`, `/kantor/k3`, `/kantor/dokumen`
 - **API Aplikasi Android (`id.magflow.fieldops`):** `/api/hp/masuk`, `/api/hp/sesi`, `/api/hp/perangkat`, `/api/hp/beranda`, `/api/hp/kirim`, `/api/hp/foto`, `/api/hp/berkas`
 
-## Pengembangan & Pengujian Lokal
+## Pengembangan dan pengujian lokal
 
 ```bash
 npm install
-npm run db:migrate:local     # terapkan skema D1 lokal (.wrangler/state)
-npm run db:seed:local        # isi data contoh operasional ke D1 lokal
-npm run dev                  # http://localhost:3000 (terhubung ke D1 & R2 lokal)
-npm test                     # jalankan seluruh tes unit & integrasi D1/Auth/R2
-npm run lint                 # pemeriksaan ESLint
-npm run preview              # build OpenNext & jalankan di runtime Cloudflare workerd lokal
+npx opennextjs-cloudflare build && npx wrangler dev --local --port 8787   # http://localhost:8787
+npm test            # uji otomatis
+npm run lint        # pemeriksaan gaya kode
+npx tsc --noEmit    # pemeriksaan tipe
 ```
 
-## Deploy Produksi ke Cloudflare
+## Rilis
 
-1. Masuk ke akun Cloudflare:
-   ```bash
-   npx wrangler login
-   ```
-2. Buat database **Cloudflare D1** dan bucket **Cloudflare R2** (cukup sekali):
-   ```bash
-   npx wrangler d1 create magflow-db
-   npx wrangler r2 bucket create fieldops-media
-   ```
-   Salin `database_id` yang muncul ke `wrangler.jsonc` pada bagian `d1_databases[0].database_id` (dan sesuaikan `vars.NEXT_PUBLIC_SITE_URL` jika memakai custom domain).
-3. Simpan kunci rahasia autentikasi produksi:
-   ```bash
-   npx wrangler secret put AUTH_SECRET
-   ```
-   Isi dengan teks acak minimal 32 karakter. Bila dilewati, server membuat kunci acaknya sendiri dan menyimpannya di database.
-4. Jalankan migrasi skema D1 produksi (dan opsional `db:seed:remote` bila untuk lingkungan demo):
-   ```bash
-   npm run db:migrate:remote
-   ```
-5. Build & deploy ke Cloudflare Workers:
-   ```bash
-   npm run deploy
-   ```
-6. Bila memakai domain baru untuk Aplikasi Android, build ulang APK dengan `MAGFLOW_API_URL=https://domain-anda.co.id`.
+- **Situs, panel, portal, API:** dorong ke `main`. `.github/workflows/web.yml` memeriksa tipe, gaya kode, dan uji, lalu menayangkan bila semuanya lulus.
+- **Aplikasi Android:** perubahan di `android/**` membuat APK bertanda tangan di GitHub Releases. Setelah itu jalankan `npm run pecah-apk -- <berkas.apk>` dan perbarui `lib/versi-aplikasi.ts`.
+- **Perubahan database:** tambah `cloudflare/migrations/00NN_nama.sql`, lalu `node scripts/bangun-migrasi.mjs`. Jangan mengubah berkas migrasi yang sudah tayang.
+- **Kunci rahasia:** disimpan sebagai secret Worker di Cloudflare, tidak pernah di repo.

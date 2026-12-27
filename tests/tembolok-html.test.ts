@@ -95,3 +95,30 @@ test("cookie pengunjung tidak ikut saat menyusun salinan, dan perubahan isi situ
   assert.equal(kv.isi.size, 0);
   assert.equal(await (await sajikanHalaman(minta("/"), a)).text(), "isi 2");
 });
+
+test("pengunjung yang datang bersamaan masing-masing mendapat jawaban miliknya sendiri", async () => {
+  const kv = kvPalsu();
+  let n = 0;
+  const { a, beres } = alat(kv, async () => {
+    n++;
+    await new Promise((o) => setTimeout(o, 5));
+    return html("isi");
+  });
+  const jawaban = await Promise.all(Array.from({ length: 5 }, () => sajikanHalaman(minta("/"), a)));
+  await beres();
+  // Berbagi satu hasil antarpermintaan membuat Workers menjawab galat 500.
+  assert.equal(n, 5);
+  for (const j of jawaban) assert.equal(await j.text(), "isi");
+});
+
+test("penyegaran di belakang layar hanya berjalan satu dalam satu waktu", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const kv = kvPalsu();
+  let n = 0;
+  const { a, beres } = alat(kv, async () => html(`isi ${++n}`));
+  await sajikanHalaman(minta("/"), a);
+  t.mock.timers.setTime(1_000_000 + 61_000);
+  await Promise.all(Array.from({ length: 5 }, () => sajikanHalaman(minta("/"), a)));
+  await beres();
+  assert.equal(n, 2);
+});
