@@ -105,7 +105,7 @@ export function IsiTentang({ tim, kutipan }: { tim: IsiSitus[]; kutipan: IsiSitu
       <section className="bg-[#F4F7FC] py-12 sm:py-16">
         <div className="ant-section">
           <h2 className="u-h3 text-[#0B192F]">{isEn ? "How we work" : "Cara kami bekerja"}</h2>
-          <div className="mt-10 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-10 grid gap-4 sm:gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {NILAI.map((n) => (
               <div key={n.id} data-muncul className="rounded-[14px] bg-white p-6">
                 <span className="grid size-11 place-items-center rounded-[10px] bg-[#EBF3FC] text-[#15499A]">
@@ -125,7 +125,7 @@ export function IsiTentang({ tim, kutipan }: { tim: IsiSitus[]; kutipan: IsiSitu
       <section className="bg-white py-12 sm:py-16">
         <div className="ant-section">
           <h2 className="u-h3 text-[#0B192F]">{isEn ? "Sectors we serve" : "Sektor yang kami layani"}</h2>
-          <div className="mt-10 grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-2 lg:grid-cols-4">
             {SEKTOR.map((s) => (
               <figure key={s.id} data-muncul className="relative overflow-hidden rounded-[14px] bg-[#0B1A33]">
                 <img src={s.img} alt="" loading="lazy" width={600} height={750} className="aspect-[4/5] w-full object-cover" />
@@ -144,7 +144,7 @@ export function IsiTentang({ tim, kutipan }: { tim: IsiSitus[]; kutipan: IsiSitu
       {/* Sertifikasi: deret singkat */}
       <section className="bg-white pb-16 sm:pb-20">
         <div className="ant-section">
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {SERTIFIKAT.map((c) => (
               <div key={c.k} className="flex items-center justify-between gap-3 rounded-[14px] border border-[#15499A]/16 px-5 py-4">
                 <span className="text-[15px] font-semibold text-[#0B192F]">{c.k}</span>
@@ -159,7 +159,7 @@ export function IsiTentang({ tim, kutipan }: { tim: IsiSitus[]; kutipan: IsiSitu
       <section className="bg-[#0B1A33] py-16 text-white sm:py-24">
         <div className="ant-section">
           <p className="mf-kaki-label" style={{ color: "rgba(255,255,255,.7)" }}>{isEn ? "Letters of recognition" : "Surat apresiasi mitra"}</p>
-          <div className="mt-8 grid gap-2 md:grid-cols-2">
+          <div className="mt-8 grid gap-4 sm:gap-2 md:grid-cols-2">
             {[...kutipan.map((k) => ({ kutip: k.isi, nama: k.judul, peran: k.keterangan, tanggal: k.tanggal.slice(0, 4) })), ...TESTIMONI].map((t) => (
               <figure key={t.nama} className="flex flex-col justify-between rounded-[14px] bg-white/[0.06] p-6 sm:p-8">
                 <blockquote className="text-[20px] leading-[1.35] font-light sm:text-[24px]">“{t.kutip}”</blockquote>

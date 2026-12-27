@@ -855,6 +855,18 @@ body {
 .panel a.kartu:hover { background: var(--color-lembut); box-shadow: none; }
 .panel .tabel-tumpuk thead tr { background: none; }
 
+/* Jarak di HP: bagian terpisah jelas dan baris daftar tidak saling menempel. */
+@media (max-width: 767px) {
+  .panel .space-y-5 > :is(section, div:has(> section)):not(:first-child), .panel .mt-5:has(> section.kartu) { margin-top: 40px; }
+  .panel .space-y-5 > section.kartu:not(:first-child)::before,
+  .panel .space-y-5 > section.kartu.p-5:not(:first-child)::before { margin-bottom: 34px; }
+  .panel section.kartu > .mb-4:first-child { margin-bottom: 22px; }
+  .panel .tabel-tumpuk tr { padding-top: 20px; padding-bottom: 20px; }
+  .panel .tabel-ringkas tr { row-gap: 6px; }
+  .panel .tabel-ringkas td { line-height: 1.55; }
+  .panel .tabel-ringkas td[data-label=""]:not(:first-child) { padding-top: 10px !important; }
+}
+
 /* Hari ini: saringan daftar keputusan. */
 .daftar-putusan[data-saring="orang"] > li:not([data-kel="orang"]),
 .daftar-putusan[data-saring="uang"] > li:not([data-kel="uang"]),

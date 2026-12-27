@@ -1184,3 +1184,13 @@
   .mf-pabrik-dalam{width:230cqw;transform:translate(clamp(-130cqw,calc(50cqw - var(--x)*230cqw),0cqw),clamp(-40.6cqw,calc(41cqw - var(--y)*122.6cqw),0cqw));transition:transform .55s cubic-bezier(.22,.8,.25,1)}
 }
 @media (prefers-reduced-motion:reduce){.mf-pabrik-dalam{transition:none}}
+
+/* Jarak di HP: tiap bagian punya ruang sendiri, isi tidak menempel ke tepi layar. */
+@media (max-width: 639px) {
+  :is(.ant-section, .ant-shell) { padding-left: 20px; padding-right: 20px; }
+  .ant-mb { margin-bottom: 80px; }
+  #konten-utama section:is([class~="py-10"], [class~="py-12"], [class~="py-14"], [class~="py-16"]) { padding-top: 72px; padding-bottom: 72px; }
+  #konten-utama section:is([class~="pt-12"], [class~="pt-14"], [class~="pt-16"]) { padding-top: 72px; }
+  #konten-utama section[class~="pt-10"] { padding-top: 52px; }
+  #konten-utama section:is([class~="pb-12"], [class~="pb-16"]) { padding-bottom: 72px; }
+}

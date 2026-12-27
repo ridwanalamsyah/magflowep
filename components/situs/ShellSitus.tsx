@@ -311,7 +311,7 @@ export function ShellSitus({
           setTurun(null);
         }}
       >
-        <div className="mx-auto flex h-[60px] max-w-[1264px] items-center justify-between gap-4 px-4 sm:px-6 lg:h-[64px] lg:px-8">
+        <div className="mx-auto flex h-[60px] max-w-[1264px] items-center justify-between gap-4 px-5 sm:px-6 lg:h-[64px] lg:px-8">
           <Link href="/" aria-label={`PT. Magflow Elektrindo Persada, ${isEn ? "home" : "beranda"}`} className="relative z-10 flex min-h-[44px] shrink-0 items-center">
             <MagflowBrandLockup mode={terang ? "original" : "hero-top"} size="header" />
           </Link>

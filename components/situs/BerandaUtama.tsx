@@ -291,7 +291,7 @@ export function BerandaUtama({ konten, proyekList = PROYEK_LIST, sorotanCms = []
           </video>
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/25 to-black/80" />
 
-          <div className="relative z-10 mx-auto w-full max-w-[1264px] px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pb-9">
+          <div className="relative z-10 mx-auto w-full max-w-[1264px] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pb-9">
             <h1 className="on-judul max-w-[13ch] text-[44px] leading-[1.02] font-light tracking-[-0.02em] sm:text-[64px] lg:text-[84px]">
               {(h ? (isEn ? h.judul_en : h.judul_id).split("\n") : isEn ? ["The power layer", "for Indonesia’s grid."] : ["Lapisan daya", "untuk jaringan Indonesia."]).map((baris, i) => (
                 <span key={baris} className="ant-line-mask block">
@@ -651,7 +651,7 @@ export function BerandaUtama({ konten, proyekList = PROYEK_LIST, sorotanCms = []
 
         <div
           ref={trackSektorRef}
-          className="ant-no-scrollbar flex gap-[8px] overflow-x-auto"
+          className="ant-no-scrollbar flex gap-3 overflow-x-auto px-5 sm:gap-[8px] sm:px-0"
         >
           {SEKTOR_MARQUEE.map((s) => (
             <Link
@@ -669,7 +669,7 @@ export function BerandaUtama({ konten, proyekList = PROYEK_LIST, sorotanCms = []
                   className="ant-photo-zoom block h-full w-full object-cover"
                 />
               </div>
-              <p className="u-pilat-15 px-4 text-[#0B192F] transition-colors duration-200 group-hover:text-[#15499A] sm:px-0">
+              <p className="u-pilat-15 text-[#0B192F] transition-colors duration-200 group-hover:text-[#15499A]">
                 {isEn ? s.en : s.id}
               </p>
             </Link>
@@ -683,7 +683,7 @@ export function BerandaUtama({ konten, proyekList = PROYEK_LIST, sorotanCms = []
           7. "DI LAPANGAN & GARDU INDUK" (3-Photo Field Collage + Film-Develop)
           ================================================================= */}
       <section className="ant-section ant-mb">
-        <div className="mb-12 grid grid-cols-12 items-start border-t border-[#15499A]/16 pt-[24px] sm:mb-14">
+        <div className="mb-12 grid grid-cols-12 items-start border-t border-[#15499A]/16 pt-10 sm:pt-[24px] sm:mb-14">
           <h2 data-muncul className="u-h3 col-span-12 text-[#0B192F] sm:col-span-8 lg:col-span-7">
             {isEn ? (
               <>
@@ -747,7 +747,7 @@ export function BerandaUtama({ konten, proyekList = PROYEK_LIST, sorotanCms = []
           8. RECENT PROJECTS SLIDER
           ================================================================= */}
       <section className="ant-section ant-mb overflow-hidden">
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#15499A]/16 pt-[24px] sm:mb-14">
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#15499A]/16 pt-10 sm:pt-[24px] sm:mb-14">
           <h2 data-muncul className="u-h3 text-[#0B192F]">{isEn ? "Selected Projects" : "Pekerjaan Terbaru"}</h2>
           <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:gap-6">
             <div className="flex items-center gap-[8px]">

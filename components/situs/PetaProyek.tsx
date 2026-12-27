@@ -125,7 +125,7 @@ export function PetaProyek({ proyekList }: { proyekList: ProyekItem[] }) {
 
   return (
     <section className="ant-section ant-mb" aria-labelledby="judul-peta">
-      <div className="grid gap-4 border-t border-[#15499A]/16 pt-[24px] lg:grid-cols-12">
+      <div className="grid gap-4 border-t border-[#15499A]/16 pt-10 sm:pt-[24px] lg:grid-cols-12">
         <h2 id="judul-peta" data-muncul className="u-h3 text-[#0B192F] lg:col-span-6">
           {isEn ? "Where we have worked" : "Jangkauan proyek kami"}
         </h2>
