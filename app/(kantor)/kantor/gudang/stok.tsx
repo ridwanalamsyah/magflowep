@@ -121,7 +121,7 @@ export async function StokBarang({ ctx, saring, barang }: { ctx: Awaited<ReturnT
                               isian={[
                                 { nama: "jumlah", label: `Jumlah (${s.satuan})`, tipe: "desimal", wajib: true },
                                 tanggal,
-                                { nama: "harga", label: "Harga satuan (Rp)", tipe: "rupiah", petunjuk: "Kosongkan untuk memakai harga rata-rata" },
+                                { nama: "harga", label: "Harga satuan (Rp)", tipe: "rupiah", petunjuk: "Kosongkan untuk memakai harga rata-rata. Pembeliannya dicatat di Hutang vendor atau Mutasi bank sebagai persediaan" },
                                 { nama: "keterangan", label: "Keterangan" },
                               ]}
                             />

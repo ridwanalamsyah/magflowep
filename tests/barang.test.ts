@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { butirRab, hargaRata, hitungTerima, kelompokUmur, nilaiRetensi, rapikanQty, susunUmur, totalHarga, totalModal, totalUbah, tulisQty, umurHari } from "../lib/barang.ts";
+import { hargaPesanan, hutangDatang, butirRab, hargaRata, hitungTerima, kelompokUmur, nilaiRetensi, rapikanQty, susunUmur, totalHarga, totalModal, totalUbah, tulisQty, umurHari } from "../lib/barang.ts";
 import { angkaTulis, barisLengkap, susunBaris, type KolomBaris } from "../lib/baris-form.ts";
 
 test("total penawaran dibulatkan per baris, modal terpisah dari harga", () => {
@@ -65,4 +65,18 @@ test("baris form: kosong dilewati, kunci tetap ikut, catatan layar tidak", () =>
   assert.equal(barisLengkap(kolom, { nama: "Baut", qty: "0", harga: "" }), false);
   const terima: KolomBaris[] = [{ nama: "qty", label: "Datang", tipe: "desimal" }];
   assert.deepEqual(susunBaris(terima, [{ _judul: "Baut", baris: "0", qty: "3" }, { _judul: "Mur", baris: "1", qty: "" }], true), [{ baris: 0, qty: 3 }]);
+});
+
+test("harga PO: baris tanpa harga memakai sisa total PO", () => {
+  assert.deepEqual(hargaPesanan([{ nama: "a", qty: 2, satuan: "m", harga: 100 }, { nama: "b", qty: 4, satuan: "m" }], 1000), [100, 200]);
+  assert.deepEqual(hargaPesanan([{ nama: "a", qty: 2, satuan: "m" }, { nama: "b", qty: 3, satuan: "m", harga: null }], 1000), [200, 200]);
+  assert.deepEqual(hargaPesanan([{ nama: "a", qty: 2, satuan: "m", harga: 100 }], 900), [100]);
+});
+
+test("hutang barang datang: uang muka dan tagihan yang sudah ada tidak dihitung dua kali", () => {
+  assert.deepEqual(hutangDatang([50, 20], 0, 0), [50, 20]);
+  assert.deepEqual(hutangDatang([50], 0, 30), [20]);
+  assert.deepEqual(hutangDatang([50], 50, 100), [0]);
+  // Penerimaan lama yang belum pernah menjadi hutang tidak ikut ditagihkan sekarang.
+  assert.deepEqual(hutangDatang([50], 200, 0), [50]);
 });

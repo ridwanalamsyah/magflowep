@@ -8,7 +8,7 @@ import { KATEGORI_BARANG, ringkasBarang, totalHarga, totalModal, tulisQty, type 
 import { hitungTermin, nomorInvoice } from "@/lib/tagihan";
 import { kabari, PENANGAN, penerimaProyek } from "@/lib/server/aksi-hp";
 import { jalankanLanjutan, SKEMA_LANJUTAN, type AksiLanjutan } from "@/lib/server/aksi-lanjutan";
-import { jalankanErp, keluarkanStok, SKEMA_ERP, type AksiErp } from "@/lib/server/aksi-erp";
+import { isiInvoiceVendor, jalankanErp, keluarkanStok, SKEMA_ERP, type AksiErp } from "@/lib/server/aksi-erp";
 import { posisiKontrak } from "@/lib/server/kontrak-nilai";
 import { jalankanTagihan, SKEMA_TAGIHAN, type AksiTagihan } from "@/lib/server/aksi-tagihan";
 import { jalankanHak, SKEMA_HAK, type AksiHak } from "@/lib/server/aksi-hak";
@@ -1162,9 +1162,23 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
       const d = data as D<"hutang_buat">;
       let proyekNama = "Umum";
       if (d.projectId) proyekNama = (await ambil(ctx, "projects", d.projectId, "nama")).nama as string;
+      let akun: string | null = d.akun ?? null;
       if (d.poId) {
-        const po = await ambil(ctx, "purchase_orders", d.poId, "nomor, status");
+        const po = await ambil(ctx, "purchase_orders", d.poId, "nomor, status, project_id, rincian, projects(nama)");
         if (po.status !== "disetujui") throw new GalatApi(409, `${po.nomor} belum disetujui.`, "status_tidak_valid");
+        // Barang yang sudah datang sudah menjadi hutang, jadi invoicenya mengisi hutang itu, bukan menambah yang baru.
+        const { data: tunggu } = await ctx.admin.from("vendor_bills").select("id, nominal").eq("po_id", d.poId).eq("menunggu_invoice", 1).neq("status", "lunas").order("created_at");
+        if (tunggu?.length) {
+          const datang = tunggu.reduce((n, t) => n + Number(t.nominal), 0);
+          if (tunggu.length > 1 && d.nominal - (d.ppn ?? 0) < datang * 0.95) throw new GalatApi(409, `Barang ${po.nomor} yang sudah datang senilai ${formatRupiah(datang)}, lebih besar dari invoice ini. Bila invoicenya hanya untuk sebagian, tekan “Isi invoice” di hutang yang sesuai.`, "data_tidak_valid");
+          return isiInvoiceVendor(ctx, tunggu, { vendor: d.vendor, nomor: d.nomor, nominal: d.nominal, ppn: d.ppn ?? 0, tanggal: d.tanggal ?? hariIniWib(), jatuhTempo: d.jatuhTempo, nomorFaktur: d.nomorFaktur, tanggalFaktur: d.tanggalFaktur, npwp: d.npwp, akun: d.akun, proyekNama: d.projectId ? proyekNama : undefined });
+        }
+        if (!d.projectId && po.project_id) proyekNama = String((po.projects as { nama?: string } | null)?.nama ?? "Umum");
+        if (!akun && !po.project_id && !d.projectId) {
+          const { data: datang } = await ctx.admin.from("po_terima").select("ke_gudang").eq("po_id", d.poId);
+          // PO tanpa proyek yang berisi barang dianggap untuk gudang, kecuali barangnya sudah datang dan langsung dipakai.
+          if (datang?.length ? datang.some((t) => t.ke_gudang) : Array.isArray(po.rincian) && po.rincian.length) akun = "persediaan";
+        }
       }
       if ((d.ppn ?? 0) >= d.nominal) throw new GalatApi(422, "PPN harus lebih kecil dari total tagihan.", "data_tidak_valid");
       const tgl = d.tanggal ?? hariIniWib();
@@ -1172,7 +1186,7 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
       const { data: v, error } = await ctx.admin
         .from("vendor_bills")
         .insert({
-          vendor: d.vendor, nomor: d.nomor, proyek_nama: proyekNama, nominal: d.nominal, jatuh_tempo: d.jatuhTempo, tanggal: tgl, akun: d.akun ?? null, ppn: d.ppn ?? 0,
+          vendor: d.vendor, nomor: d.nomor, proyek_nama: proyekNama, nominal: d.nominal, jatuh_tempo: d.jatuhTempo, tanggal: tgl, akun, ppn: d.ppn ?? 0,
           nomor_faktur: d.nomorFaktur || null, tanggal_faktur: d.tanggalFaktur ?? null, npwp: (d.npwp ?? "").replace(/\D/g, "") || null, po_id: d.poId ?? null,
         })
         .select("id, nomor")

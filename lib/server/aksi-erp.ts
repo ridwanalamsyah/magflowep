@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { butirRab, hargaRata, hitungTerima, nilaiRetensi, rapikanQty, totalUbah, tulisQty, type BarisPenawaran, type BarisPesanan, type BarisUbah } from "@/lib/barang";
+import { butirRab, hargaPesanan, hargaRata, hitungTerima, hutangDatang, nilaiBaris, nilaiRetensi, rapikanQty, totalUbah, tulisQty, type BarisPenawaran, type BarisPesanan, type BarisUbah } from "@/lib/barang";
 import { buatKlienServer } from "@/lib/cloudflare/client";
 import { formatRupiah } from "@/lib/format";
 import { zTanggal } from "@/lib/tanggal-sah";
 import { kabari, penerimaProyek } from "@/lib/server/aksi-hp";
 import { ambilNomorSurat } from "@/lib/server/aksi-lanjutan";
-import { hariIniWib } from "@/lib/server/buku";
+import { hariIniWib, wajibBulanTerbuka } from "@/lib/server/buku";
 import { geserProyek, pastikanCukup, posisiKontrak } from "@/lib/server/kontrak-nilai";
 import { galatDb, GalatApi, punyaPeran, wajibInternal, wajibPeran, type Konteks } from "@/lib/server/konteks";
 
@@ -32,6 +32,10 @@ export const SKEMA_ERP = {
   penawaran_ke_rab: z.object({ id: uuid, projectId: uuid }),
   po_terima: z.object({ poId: uuid, tanggal, keGudang: z.boolean(), catatan: opsi(300), isi: z.array(z.object({ baris: z.number().int().min(0).max(99), qty })).min(1, "Isi jumlah yang datang.").max(100) }),
   po_terima_batal: z.object({ id: uuid }),
+  hutang_lengkapi: z.object({
+    id: uuid, nomor: teks(80), nominal: uang.min(1), ppn: uang.optional().nullable(), tanggal, jatuhTempo: tanggal,
+    nomorFaktur: opsi(40), tanggalFaktur: tglOpsi, npwp: opsi(30),
+  }),
   vendor_nilai: z.object({ poId: uuid, harga: skor, waktu: skor, mutu: skor, catatan: opsi(300) }),
   stok_catat: z.object({ stokId: uuid, jenis: z.enum(["masuk", "keluar", "kembali", "opname"]), jumlah: z.number().min(0).max(1e9), tanggal, projectId: uuidOpsi, harga: uang.optional().nullable(), keterangan: opsi(300) }),
   stok_catat_batal: z.object({ id: uuid }),
@@ -132,12 +136,13 @@ async function selaraskanPermintaan(ctx: Konteks, po: Baris) {
 }
 
 export async function terimaPo(ctx: Konteks, d: D<"po_terima">) {
-  const po = await ambil(ctx, "purchase_orders", d.poId, "id, nomor, status, project_id, rincian, dibuat_oleh, nominal");
+  const po = await ambil(ctx, "purchase_orders", d.poId, "id, nomor, vendor, status, project_id, rincian, dibuat_oleh, nominal");
   wajibPeran(ctx, [...PERAN_GUDANG], (po.project_id as string | null) ?? undefined);
   if (po.status !== "disetujui") throw new GalatApi(409, "PO ini belum disetujui, jadi barangnya belum bisa diterima.", "status_tidak_valid");
   const rincian = (po.rincian as BarisPesanan[] | null) ?? [];
   if (!rincian.length) throw new GalatApi(409, "PO lama ini belum punya rincian barang. Kembalikan dulu ke menunggu, isi rinciannya, lalu setujui lagi.", "data_tidak_lengkap");
   wajibLampau(d.tanggal);
+  await wajibBulanTerbuka(ctx.admin, d.tanggal);
   if (new Set(d.isi.map((i) => i.baris)).size !== d.isi.length) throw new GalatApi(422, "Barang yang sama diisi dua kali.", "data_tidak_valid");
   const { data: ada } = await ctx.admin.from("po_terima").select("baris, qty").eq("po_id", d.poId);
   const kini = hitungTerima(rincian, ada ?? []);
@@ -146,7 +151,10 @@ export async function terimaPo(ctx: Konteks, d: D<"po_terima">) {
     if (!b) throw new GalatApi(422, "Barang itu tidak ada di PO.", "data_tidak_valid");
     if (i.qty > b.sisa + 0.00001) throw new GalatApi(422, `${b.nama}: tinggal ${tulisQty(b.sisa)} ${b.satuan} yang belum datang.`, "data_tidak_valid");
   }
-  const dibuat: string[] = [];
+  const hargaPer = hargaPesanan(rincian, Number(po.nominal));
+  const nilaiDatang = (r: { baris: unknown; qty: unknown }) => nilaiBaris({ qty: r.qty, harga: hargaPer[Number(r.baris)] });
+  const dibuat: { id: string; nilai: number }[] = [];
+  let hutang: Awaited<ReturnType<typeof hutangkanPenerimaan>> = null;
   const stokBaru: string[] = [];
   try {
     for (const i of d.isi) {
@@ -157,25 +165,105 @@ export async function terimaPo(ctx: Konteks, d: D<"po_terima">) {
         .select("id")
         .single();
       if (error || !t) galatDb(error, "Penerimaan gagal dicatat.");
-      dibuat.push(t!.id as string);
+      dibuat.push({ id: t!.id as string, nilai: nilaiDatang(i) });
       if (d.keGudang) {
         const s = await cariAtauBuatStok(ctx, b.nama.trim(), b.satuan.trim());
         if (s.baru) stokBaru.push(s.id);
         // PO proyek sudah menjadi biaya proyek itu, jadi barangnya masuk gudang tanpa nilai supaya tidak terhitung dua kali.
-        const harga = po.project_id ? 0 : Number(b.harga ?? 0);
+        const harga = po.project_id ? 0 : hargaPer[i.baris];
         const { error: e } = await ctx.admin.from("stok_mutasi").insert({ stok_id: s.id, jumlah: i.qty, tanggal: d.tanggal, jenis: "terima_po", harga, po_terima_id: t!.id, keterangan: po.nomor, dibuat_oleh: ctx.pegawai.id });
         if (e) galatDb(e, "Stok gagal ditambah.");
       }
     }
+    hutang = await hutangkanPenerimaan(ctx, po, d.tanggal, d.keGudang, dibuat, (ada ?? []).reduce((n, r) => n + nilaiDatang(r as { baris: unknown; qty: unknown }), 0));
   } catch (e) {
-    if (dibuat.length) await ctx.admin.from("po_terima").delete().in("id", dibuat);
+    if (dibuat.length) await ctx.admin.from("po_terima").delete().in("id", dibuat.map((t) => t.id));
     if (stokBaru.length) await ctx.admin.from("stok_barang").delete().in("id", stokBaru);
     throw e;
   }
   const lengkap = await selaraskanPermintaan(ctx, po);
-  await audit(ctx, "PO_TERIMA", "po_terima", { po: po.nomor, isi: d.isi, ke_gudang: d.keGudang, lengkap });
+  await audit(ctx, "PO_TERIMA", "po_terima", { po: po.nomor, isi: d.isi, ke_gudang: d.keGudang, lengkap, hutang: hutang?.total ?? 0 });
+  if (hutang) await kabari(ctx, await penerimaProyek(ctx.admin, null, ["finance"]), "tugas", `Hutang ke ${po.vendor} bertambah ${formatRupiah(hutang.total)}`, `Barang ${po.nomor} sudah datang. Isi nomor invoice dan jatuh temponya saat invoice vendor datang.`, "/kantor/keuangan?tab=hutang");
   if (po.dibuat_oleh) await kabari(ctx, [po.dibuat_oleh as string], "tugas", lengkap ? `Barang ${po.nomor} lengkap` : `Sebagian barang ${po.nomor} datang`, d.isi.map((i) => `${tulisQty(i.qty)} ${rincian[i.baris].satuan} ${rincian[i.baris].nama}`).join(", ").slice(0, 300), "/kantor/keuangan?tab=po");
   return { id: d.poId, lengkap };
+}
+
+/* ------------------------------------------------- hutang dari barang datang */
+
+/** Jatuh tempo sementara sampai invoice vendor datang. */
+const TEMPO_VENDOR = 30;
+
+/** Barang yang datang langsung menjadi hutang ke vendor, senilai harga PO-nya. Null bila sudah pernah ditagih. */
+async function hutangkanPenerimaan(ctx: Konteks, po: Baris, tanggal: string, keGudang: boolean, dibuat: { id: string; nilai: number }[], sudahDatang: number) {
+  const { data: bills } = await ctx.admin.from("vendor_bills").select("nomor, nominal, ppn").eq("po_id", po.id as string);
+  const ditagih = (bills ?? []).reduce((n, v) => n + Number(v.nominal) - Number(v.ppn ?? 0), 0);
+  const nilai = hutangDatang(dibuat.map((t) => t.nilai), sudahDatang, ditagih);
+  const total = nilai.reduce((n, x) => n + x, 0);
+  if (total <= 0) return null;
+  const awalan = `${po.nomor}/`;
+  const urut = Math.max(0, ...(bills ?? []).map((v) => (String(v.nomor).startsWith(awalan) ? Number(String(v.nomor).slice(awalan.length)) || 0 : 0))) + 1;
+  const proyek = po.project_id ? ((await ambil(ctx, "projects", po.project_id as string, "nama")).nama as string) : "Umum";
+  const { data: v, error } = await ctx.admin
+    .from("vendor_bills")
+    .insert({
+      vendor: po.vendor, nomor: `${awalan}${urut}`, proyek_nama: proyek, nominal: total, tanggal, po_id: po.id, menunggu_invoice: 1,
+      jatuh_tempo: new Date(Date.parse(tanggal) + TEMPO_VENDOR * 86_400_000).toISOString().slice(0, 10),
+      akun: keGudang && !po.project_id ? "persediaan" : null,
+    })
+    .select("id")
+    .single();
+  if (error || !v) galatDb(error, "Hutang vendor gagal dicatat.");
+  const id = v!.id as string;
+  for (const [i, t] of dibuat.entries()) {
+    if (!nilai[i]) continue;
+    const { error: e } = await ctx.admin.from("po_terima").update({ bill_id: id, nilai_hutang: nilai[i] }).eq("id", t.id);
+    if (e) {
+      await ctx.admin.from("vendor_bills").delete().eq("id", id);
+      galatDb(e, "Hutang vendor gagal dicatat.");
+    }
+  }
+  return { id, total };
+}
+
+/** Penerimaan dibatalkan: hutangnya ikut berkurang. Yang sudah ada invoice atau pembayarannya harus dibereskan dulu. */
+async function periksaHutangTerima(ctx: Konteks, t: Baris) {
+  if (!t.bill_id) return null;
+  const v = await ambil(ctx, "vendor_bills", t.bill_id as string, "id, nomor, nominal, status, menunggu_invoice");
+  if (v.status !== "terbuka") throw new GalatApi(409, `Hutang ${v.nomor} dari barang ini sudah ${v.status === "lunas" ? "lunas" : "dijadwalkan"}. Kembalikan dulu di Keuangan, Hutang vendor.`, "terkunci");
+  if (!v.menunggu_invoice) throw new GalatApi(409, `Barang ini sudah masuk invoice vendor ${v.nomor}. Hapus dulu tagihannya di Keuangan, Hutang vendor.`, "terkunci");
+  return v;
+}
+
+export interface InvoiceVendor { vendor?: string; nomor: string; nominal: number; ppn: number; tanggal: string; jatuhTempo: string; nomorFaktur?: string | null; tanggalFaktur?: string | null; npwp?: string | null; akun?: string | null; proyekNama?: string }
+
+/** Mengisi invoice vendor ke hutang yang dibuat otomatis. Beberapa penerimaan boleh ditagih dalam satu invoice. */
+export async function isiInvoiceVendor(ctx: Konteks, bills: Baris[], d: InvoiceVendor) {
+  if (d.ppn >= d.nominal) throw new GalatApi(422, "PPN harus lebih kecil dari total tagihan.", "data_tidak_valid");
+  await wajibBulanTerbuka(ctx.admin, d.tanggal);
+  const ids = bills.map((b) => b.id as string);
+  const { data: p } = await ctx.admin.from("pajak_potong").select("id").in("bill_id", ids).limit(1);
+  if (p?.length) throw new GalatApi(409, "Pajak tagihan ini sudah dipotong. Hapus dulu catatan potongannya di Pajak.", "terkunci");
+  const [utama, ...lain] = ids;
+  const { data: v, error } = await ctx.admin
+    .from("vendor_bills")
+    .update({
+      nomor: d.nomor, nominal: d.nominal, ppn: d.ppn, tanggal: d.tanggal, jatuh_tempo: d.jatuhTempo, menunggu_invoice: 0,
+      nomor_faktur: d.nomorFaktur || null, tanggal_faktur: d.tanggalFaktur || null, npwp: (d.npwp ?? "").replace(/\D/g, "") || null,
+      ...(d.vendor ? { vendor: d.vendor } : {}), ...(d.akun ? { akun: d.akun } : {}), ...(d.proyekNama ? { proyek_nama: d.proyekNama } : {}),
+    })
+    .eq("id", utama)
+    .eq("menunggu_invoice", 1)
+    .neq("status", "lunas")
+    .select("id, nomor");
+  if (error) galatDb(error, "Invoice vendor gagal disimpan.");
+  if (!v?.length) throw new GalatApi(409, "Hutang ini sudah diubah orang lain. Muat ulang halaman.", "sudah_diputuskan");
+  if (lain.length) {
+    const { error: e } = await ctx.admin.from("po_terima").update({ bill_id: utama }).in("bill_id", lain);
+    if (e) galatDb(e, "Penerimaan barang gagal digabung.");
+    await ctx.admin.from("vendor_bills").delete().in("id", lain);
+  }
+  await audit(ctx, "HUTANG_LENGKAPI", "vendor_bills", { id: utama, digabung: lain, ...d });
+  return { id: utama, nomor: d.nomor };
 }
 
 /* ---------------------------------------------------------- tambah kurang */
@@ -314,11 +402,26 @@ export async function jalankanErp(ctx: Konteks, aksi: AksiErp, data: unknown): P
       const t = await ambil(ctx, "po_terima", d.id);
       const po = await ambil(ctx, "purchase_orders", t.po_id as string, "id, nomor, project_id, rincian");
       wajibPeran(ctx, ["pm", "finance", "direktur"], (po.project_id as string | null) ?? undefined);
+      await wajibBulanTerbuka(ctx.admin, t.tanggal);
+      const v = await periksaHutangTerima(ctx, t);
       const { error } = await ctx.admin.from("po_terima").delete().eq("id", d.id);
       if (error) galatDb(error, "Penerimaan gagal dibatalkan.");
+      if (v) {
+        const sisa = Number(v.nominal) - Number(t.nilai_hutang);
+        const { error: e } = sisa > 0 ? await ctx.admin.from("vendor_bills").update({ nominal: sisa }).eq("id", v.id as string) : await ctx.admin.from("vendor_bills").delete().eq("id", v.id as string);
+        if (e) galatDb(e, "Hutang vendor gagal dikurangi.");
+      }
       await selaraskanPermintaan(ctx, po);
       await audit(ctx, "PO_TERIMA_BATAL", "po_terima", { po: po.nomor, ...t });
       return { id: d.id };
+    }
+    case "hutang_lengkapi": {
+      wajibPeran(ctx, ["finance", "direktur"]);
+      const d = data as D<"hutang_lengkapi">;
+      const v = await ambil(ctx, "vendor_bills", d.id, "id, status, menunggu_invoice");
+      if (!v.menunggu_invoice) throw new GalatApi(409, "Invoice vendor untuk hutang ini sudah diisi. Pakai Ubah bila ada yang salah.", "sudah_diputuskan");
+      if (v.status === "lunas") throw new GalatApi(409, "Hutang ini sudah ditandai lunas. Kembalikan dulu, lalu isi invoicenya.", "terkunci");
+      return isiInvoiceVendor(ctx, [v], { ...d, ppn: d.ppn ?? 0 });
     }
     case "vendor_nilai": {
       const d = data as D<"vendor_nilai">;
@@ -338,6 +441,7 @@ export async function jalankanErp(ctx: Konteks, aksi: AksiErp, data: unknown): P
       const d = data as D<"stok_catat">;
       wajibPeran(ctx, d.jenis === "opname" || d.jenis === "masuk" ? ["pm", "finance", "direktur"] : [...PERAN_GUDANG]);
       wajibLampau(d.tanggal);
+      await wajibBulanTerbuka(ctx.admin, d.tanggal);
       const s = await ambil(ctx, "stok_barang", d.stokId, "id, nama, satuan, arsip");
       if (s.arsip) throw new GalatApi(409, "Barang ini sudah dihapus dari gudang.", "terkunci");
       const { data: mut } = await ctx.admin.from("stok_mutasi").select("jumlah, harga, project_id").eq("stok_id", d.stokId);
@@ -380,6 +484,7 @@ export async function jalankanErp(ctx: Konteks, aksi: AksiErp, data: unknown): P
       const m = await ambil(ctx, "stok_mutasi", d.id);
       if (m.po_terima_id) throw new GalatApi(409, "Catatan ini berasal dari penerimaan PO. Batalkan penerimaannya di Keuangan, Purchase order.", "terkunci");
       if (m.surat_jalan_id) throw new GalatApi(409, "Catatan ini berasal dari surat jalan. Hapus surat jalannya di Gudang.", "terkunci");
+      await wajibBulanTerbuka(ctx.admin, m.tanggal);
       const { error } = await ctx.admin.from("stok_mutasi").delete().eq("id", d.id);
       if (error) galatDb(error, "Catatan stok gagal dihapus.");
       return { id: d.id };

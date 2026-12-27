@@ -209,6 +209,17 @@ function Periksa({ b, bulan }: { b: Buku; bulan: string }) {
   const baris: { judul: string; isi: string; href: string; nada: "peringatan" | "netral" }[] = [
     ...(p.bankPerlu ? [{ judul: `${p.bankPerlu} mutasi bank belum dipasangkan`, isi: "Sementara dihitung sebagai kliring. Pilih kegunaannya di Mutasi bank.", href: "/kantor/keuangan?tab=bank", nada: "peringatan" as const }] : []),
     ...(p.kliring ? [{ judul: `Kliring masih ${rp(p.kliring)}`, isi: "Pembayaran di panel dan di mutasi bank belum bertemu semua, misalnya gaji yang belum terlihat di mutasi.", href: `/kantor/keuangan?tab=buku&lihat=besar&akun=kliring&bulan=${bulan}`, nada: "netral" as const }] : []),
+    ...(p.tungguInvoice ? [{ judul: `${p.tungguInvoice} hutang barang menunggu invoice vendor`, isi: "Barangnya sudah datang dan hutangnya sudah tercatat. Isi nomor invoice, PPN, dan jatuh temponya saat invoice vendor datang.", href: "/kantor/keuangan?tab=hutang", nada: "netral" as const }] : []),
+    ...(p.persediaan
+      ? [{
+          judul: `Persediaan di buku ${rp(p.persediaan.buku)}, di gudang ${rp(p.persediaan.gudang)}`,
+          isi: p.persediaan.buku < p.persediaan.gudang
+            ? "Ada barang masuk gudang yang pembeliannya belum dicatat sebagai persediaan. Pilih “Persediaan material” di tagihan vendor atau mutasi banknya."
+            : "Ada barang yang sudah dibeli tetapi belum dicatat masuk gudang, atau sudah dipakai tetapi belum dicatat keluar.",
+          href: p.persediaan.buku < p.persediaan.gudang ? "/kantor/keuangan?tab=hutang" : "/kantor/gudang?tab=stok",
+          nada: "peringatan" as const,
+        }]
+      : []),
     ...p.klien.map((x) => ({ judul: `${x.nomor} · ${x.pihak}`, isi: `Sudah lunas, tetapi mutasi bank dan potongan pajaknya berbeda ${rp(x.sisa)} dari tagihan.`, href: "/kantor/keuangan?tab=bank", nada: "peringatan" as const })),
     ...p.vendor.map((x) => ({ judul: `${x.nomor} · ${x.pihak}`, isi: `Sudah lunas, tetapi mutasi bank dan potongan pajaknya berbeda ${rp(x.sisa)} dari tagihan vendor.`, href: "/kantor/keuangan?tab=bank", nada: "peringatan" as const })),
   ];

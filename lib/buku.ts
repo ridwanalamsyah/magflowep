@@ -21,6 +21,10 @@ export interface DataBuku {
   pkp: boolean;
   invoices: R[];
   bills: R[];
+  /** Barang PO yang datang dan sudah menjadi hutang (po_terima yang punya bill_id). */
+  terima: R[];
+  /** Barang masuk dan keluar gudang (stok_mutasi). */
+  stok: R[];
   bank: R[];
   payroll: R[];
   payrollSite: R[];
@@ -59,6 +63,8 @@ export const tanggalBill = (v: R) => (v.tanggal ? String(v.tanggal).slice(0, 10)
 export const tanggalInvoice = (i: R) => (i.tanggal ? String(i.tanggal).slice(0, 10) : tglWib(i.created_at));
 /** Kode 02 dan 03: PPN dipungut dan disetor oleh pembeli, jadi tidak ikut ditransfer ke perusahaan. */
 export const dipungutPembeli = (i: R) => i.kode_faktur === "02" || i.kode_faktur === "03";
+/** Nilai satu catatan stok; minus bila barangnya keluar. Dibulatkan per catatan supaya buku dan gudang persis sama. */
+export const nilaiMutasi = (m: R) => Math.sign(n(m.jumlah)) * Math.round(Math.abs(n(m.jumlah)) * n(m.harga));
 export function akunBill(v: R): Akun {
   if (akunSah(v.akun)) return v.akun;
   if (String(v.nomor).startsWith("OPN")) return "biayaSubkon";
@@ -93,9 +99,41 @@ export function susunJurnal(d: DataBuku, dari: string, sampai: string): BarisJur
     if (ppn && dipungutPembeli(i)) catat(t, i.nomor, "PPN dipungut dan disetor pembeli", [["ppnKeluaran", ppn], ["piutang", -ppn]]);
   }
 
+  const datangPer = new Map<unknown, R[]>();
+  for (const t of d.terima) datangPer.set(t.bill_id, [...(datangPer.get(t.bill_id) ?? []), t]);
+  const ppnBill = (v: R) => (d.pkp && v.ppn_kredit !== 0 && v.ppn_kredit !== false ? n(v.ppn) : 0);
+  // Nilai PO yang barangnya belum datang dan belum ditagih; batas untuk tagihan yang mendahului barangnya.
+  const sisaPo = new Map<unknown, number>();
+  for (const t of d.terima) sisaPo.set(t.po_id, (sisaPo.get(t.po_id) ?? n(t.po_nominal)) - n(t.nilai_hutang));
+  for (const v of d.bills) if (sisaPo.has(v.po_id) && !datangPer.has(v.id)) sisaPo.set(v.po_id, sisaPo.get(v.po_id)! - n(v.nominal) + ppnBill(v));
   for (const v of d.bills) {
-    const ppn = d.pkp && v.ppn_kredit !== 0 && v.ppn_kredit !== false ? n(v.ppn) : 0;
-    catat(tanggalBill(v), v.nomor, `Tagihan ${v.vendor} · ${v.proyek_nama ?? "Umum"}`, [[akunBill(v), n(v.nominal) - ppn], ["ppnMasukan", ppn], ["hutang", -n(v.nominal)]]);
+    const akun = akunBill(v);
+    const datang = datangPer.get(v.id) ?? [];
+    // Hutang diakui saat barang datang. Buktinya nomor PO, supaya tidak berubah ketika nomor invoice vendor diisi belakangan.
+    for (const t of datang) {
+      const x = n(t.nilai_hutang);
+      catat(String(t.tanggal).slice(0, 10), t.po_nomor, `Barang datang ${v.vendor} · ${v.proyek_nama ?? "Umum"}`, [[t.persediaan ? "persediaan" : akun === "persediaan" ? akunBill({ ...v, akun: null }) : akun, x], ["hutang", -x]]);
+    }
+    const ppn = ppnBill(v);
+    const diakui = datang.reduce((s, t) => s + n(t.nilai_hutang), 0);
+    const sisa = n(v.nominal) - ppn - diakui;
+    const baris: [Akun, number][] = [["ppnMasukan", ppn], ["hutang", -(n(v.nominal) - diakui)]];
+    if (datang.length && akun === "persediaan") {
+      // Barang di gudang tetap bernilai harga PO; beda harga invoice menjadi selisih, bukan persediaan.
+      const depan = Math.max(0, Math.min(sisa, sisaPo.get(v.po_id) ?? 0));
+      sisaPo.set(v.po_id, (sisaPo.get(v.po_id) ?? 0) - depan);
+      baris.unshift(["persediaan", depan], ["bebanLain", sisa - depan]);
+    } else baris.unshift([akun, sisa]);
+    catat(tanggalBill(v), v.nomor, `Tagihan ${v.vendor} · ${v.proyek_nama ?? "Umum"}`, baris);
+  }
+
+  for (const m of d.stok) {
+    // Barang masuk dibukukan dari pembeliannya (hutang vendor atau mutasi bank), jadi di sini hanya yang dipakai, kembali, dan selisih hitung.
+    if (m.jenis === "masuk" || m.jenis === "terima_po") continue;
+    const x = nilaiMutasi(m);
+    const lawan: Akun = m.jenis === "opname" ? "bebanLain" : m.project_id ? "biayaProyek" : "bebanOps";
+    const uraian = m.jenis === "opname" ? "Selisih hitung" : m.jenis === "kembali" ? "Barang kembali" : "Barang dipakai";
+    catat(String(m.tanggal).slice(0, 10), "GUDANG", `${uraian}: ${m.nama ?? "barang gudang"}${m.kode ? ` · ${m.kode}` : ""}`, [[lawan, -x], ["persediaan", x]]);
   }
 
   for (const p of d.potong) {

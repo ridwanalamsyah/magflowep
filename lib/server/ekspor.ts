@@ -1048,7 +1048,7 @@ export const EKSPOR: Record<string, DefEkspor> = {
   hutang: {
     peran: ["finance", "direktur"],
     async muat(ctx) {
-      const { data } = await ctx.sb.from("vendor_bills").select("nomor, vendor, proyek_nama, nominal, jatuh_tempo, status").order("jatuh_tempo");
+      const { data } = await ctx.sb.from("vendor_bills").select("nomor, vendor, proyek_nama, nominal, jatuh_tempo, status, menunggu_invoice").order("jatuh_tempo");
       const hi = hariIni();
       return {
         judul: "Hutang vendor",
@@ -1056,8 +1056,8 @@ export const EKSPOR: Record<string, DefEkspor> = {
         lembar: [
           lembar(
             "Hutang vendor",
-            [{ judul: "Vendor", lebar: 28 }, { judul: "Nomor tagihan" }, { judul: "Proyek", lebar: 30 }, { judul: "Nominal", tipe: "rupiah", total: true }, { judul: "Jatuh tempo", tipe: "tanggal" }, { judul: "Status" }],
-            (data ?? []).map((v) => [v.vendor as string, v.nomor as string, v.proyek_nama as string, Number(v.nominal), v.jatuh_tempo as string, v.status !== "lunas" && String(v.jatuh_tempo) < hi ? "Lewat tempo" : label(L_VB, v.status)]),
+            [{ judul: "Vendor", lebar: 28 }, { judul: "Nomor tagihan" }, { judul: "Proyek", lebar: 30 }, { judul: "Nominal", tipe: "rupiah", total: true }, { judul: "Jatuh tempo", tipe: "tanggal" }, { judul: "Status" }, { judul: "Invoice vendor" }],
+            (data ?? []).map((v) => [v.vendor as string, v.nomor as string, v.proyek_nama as string, Number(v.nominal), v.jatuh_tempo as string, v.status !== "lunas" && String(v.jatuh_tempo) < hi ? "Lewat tempo" : label(L_VB, v.status), v.menunggu_invoice ? "Belum diisi" : "Ada"]),
           ),
         ],
       };

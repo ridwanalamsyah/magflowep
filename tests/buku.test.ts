@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { akumulasi, bedaTutup, bukuBesar, geserBulan, labaRugi, neraca, neracaSaldo, saldoAkun, seimbang, susunJurnal, type DataBuku } from "../lib/buku.ts";
+import { akumulasi, bedaTutup, bukuBesar, geserBulan, labaRugi, neraca, neracaSaldo, nilaiMutasi, saldoAkun, seimbang, susunJurnal, type DataBuku } from "../lib/buku.ts";
 import { AKUN, DAFTAR_AKUN, OPSI_BANK, OPSI_TAGIHAN_VENDOR, akunSah } from "../lib/akun.ts";
 import { nilaiPotong, pphBadan, ppnBeruntun, tenggat } from "../lib/pajak-masa.ts";
 import { npwp16, xmlFaktur, xmlHarian, xmlPegawai, xmlTahunan, xmlUnifikasi } from "../lib/coretax.ts";
 
-const kosong = (): DataBuku => ({ mulai: "2026-01-01", pkp: true, invoices: [], bills: [], bank: [], payroll: [], payrollSite: [], reimburse: [], dana: [], kasbon: [], setoran: [], bagiHasil: [], potong: [], aset: [], manual: [] });
+const kosong = (): DataBuku => ({ mulai: "2026-01-01", pkp: true, invoices: [], bills: [], terima: [], stok: [], bank: [], payroll: [], payrollSite: [], reimburse: [], dana: [], kasbon: [], setoran: [], bagiHasil: [], potong: [], aset: [], manual: [] });
 const inv = { id: "i1", nomor: "INV-1", tanggal: "2026-02-10", keterangan: "Uji trafo", nominal: 129_852_518, dpp: 107_235_563, ppn: 12_868_268, status: "lunas", kode_faktur: "04" };
 
 function lengkap(): DataBuku {
@@ -179,4 +179,46 @@ test("Coretax BPA1 dan BP21: urutan elemen dan data yang kurang", () => {
   assert.equal(b.jumlah, 1);
   assert.equal(b.masalah.length, 1);
   assert.deepEqual([...b.xml.matchAll(/^\t{3}<(\w+)/gm)].map((x) => x[1]), "TaxPeriodMonth TaxPeriodYear CounterpartTin IDPlaceOfBusinessActivityOfIncomeRecipient StatusTaxExemption TaxCertificate TaxObjectCode Gross Deemed Rate Document DocumentNumber DocumentDate IDPlaceOfBusinessActivity WithholdingDate".split(" "));
+});
+
+test("barang PO: hutang diakui saat datang, invoice menyusul hanya menambah selisih dan PPN", () => {
+  const terima = [{ bill_id: "b", po_id: "p", po_nomor: "PO-1", po_nominal: 10_000_000, tanggal: "2026-02-20", nilai_hutang: 10_000_000, persediaan: true }];
+  const tunggu = { id: "b", po_id: "p", nomor: "PO-1/1", vendor: "Kabel", proyek_nama: "Umum", akun: "persediaan", nominal: 10_000_000, ppn: 0, tanggal: "2026-02-20" };
+  const sebelum = susunJurnal({ ...kosong(), bills: [tunggu], terima }, "2026-01-01", "2026-02-28");
+  assert.equal(saldoAkun(sebelum).persediaan, 10_000_000);
+  assert.equal(saldoAkun(sebelum).hutang, -10_000_000);
+  // Februari sudah ditutup; invoice Maret dengan PPN dan harga sedikit lebih mahal tidak mengubahnya.
+  const isi = { ...tunggu, nomor: "INV-V9", nominal: 11_211_000, ppn: 1_111_000, tanggal: "2026-03-08" };
+  const j = susunJurnal({ ...kosong(), bills: [isi], terima }, "2026-01-01", "2026-03-31");
+  assert.deepEqual(bedaTutup(sebelum, j.filter((x) => x.tanggal < "2026-03")), []);
+  const s = saldoAkun(j);
+  assert.deepEqual([s.persediaan, s.ppnMasukan, s.bebanLain, s.hutang], [10_000_000, 1_111_000, 100_000, -11_211_000]);
+  assert.equal(neraca(j, "2026-03-31").selisih, 0);
+});
+
+test("barang PO: invoice penuh mendahului sisa barang tetap menjadi persediaan", () => {
+  const terima = [{ bill_id: "b", po_id: "p", po_nomor: "PO-1", po_nominal: 100, tanggal: "2026-02-01", nilai_hutang: 40, persediaan: true }];
+  const s = saldoAkun(susunJurnal({ ...kosong(), bills: [{ id: "b", po_id: "p", nomor: "V", vendor: "K", akun: "persediaan", nominal: 100, tanggal: "2026-02-02" }], terima }, "2026-01-01", "2026-12-31"));
+  assert.deepEqual([s.persediaan, s.bebanLain, s.hutang], [100, 0, -100]);
+});
+
+test("barang PO proyek menjadi biaya proyek, bukan persediaan", () => {
+  const terima = [{ bill_id: "b", po_id: "p", po_nomor: "PO-2", po_nominal: 70, tanggal: "2026-02-01", nilai_hutang: 70, persediaan: false }];
+  const s = saldoAkun(susunJurnal({ ...kosong(), bills: [{ id: "b", po_id: "p", nomor: "PO-2/1", vendor: "K", proyek_nama: "PLTS", nominal: 70, tanggal: "2026-02-01" }], terima }, "2026-01-01", "2026-12-31"));
+  assert.deepEqual([s.biayaProyek, s.persediaan, s.hutang], [70, 0, -70]);
+});
+
+test("stok gudang: dipakai, kembali, dan selisih hitung mengurangi atau menambah persediaan", () => {
+  const stok = [
+    { jenis: "terima_po", jumlah: 10, harga: 1000, tanggal: "2026-02-01" },
+    { jenis: "keluar", jumlah: -4, harga: 1000, tanggal: "2026-02-02", project_id: "p", nama: "Kabel" },
+    { jenis: "keluar", jumlah: -1, harga: 1000, tanggal: "2026-02-02", nama: "Kabel" },
+    { jenis: "kembali", jumlah: 1, harga: 1000, tanggal: "2026-02-03", project_id: "p", nama: "Kabel" },
+    { jenis: "opname", jumlah: -2, harga: 1000, tanggal: "2026-02-04", nama: "Kabel" },
+  ];
+  const j = susunJurnal({ ...kosong(), stok, bills: [{ id: "b", nomor: "V", vendor: "K", akun: "persediaan", nominal: 10_000, tanggal: "2026-02-01" }] }, "2026-01-01", "2026-12-31");
+  const s = saldoAkun(j);
+  assert.deepEqual([s.persediaan, s.biayaProyek, s.bebanOps, s.bebanLain, s.hutang], [4000, 3000, 1000, 2000, -10_000]);
+  assert.equal(s.persediaan, stok.reduce((n, m) => n + nilaiMutasi(m), 0));
+  assert.ok(seimbang(j));
 });

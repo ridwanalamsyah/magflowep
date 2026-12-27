@@ -1,5 +1,5 @@
 import type { KlienCloudflare } from "@/lib/cloudflare/client";
-import { akhirBulan, bedaTutup, daftarBulan, geserBulan, susunJurnal, tanggalBill, tanggalInvoice, dipungutPembeli, type BarisJurnal, type DataBuku } from "@/lib/buku";
+import { akhirBulan, bedaTutup, daftarBulan, geserBulan, susunJurnal, nilaiMutasi, tanggalBill, tanggalInvoice, dipungutPembeli, type BarisJurnal, type DataBuku } from "@/lib/buku";
 import { hargaInvoice, masaMasukan, nilaiPotong, pphBadan, PPH_KLIEN, pphKlienSah, ppnBeruntun, type PphKlien } from "@/lib/pajak-masa";
 import { labaRugi, saldoAkun } from "@/lib/buku";
 import { npwp16, xmlFaktur, xmlHarian, xmlPegawai, xmlTahunan, xmlUnifikasi, type Hasil, type PegawaiSetahun } from "@/lib/coretax";
@@ -34,9 +34,9 @@ async function baca(q: PromiseLike<{ data: unknown; error: { message?: string } 
 }
 
 export async function muatData(db: KlienCloudflare, atur: AturBuku): Promise<DataBuku> {
-  const [invoices, bills, bank, payroll, payrollSite, reimburse, dana, kasbon, setoran, bagiHasil, potong, aset, manual, orang, investor] = await Promise.all([
+  const [invoices, bills, bank, payroll, payrollSite, reimburse, dana, kasbon, setoran, bagiHasil, potong, aset, manual, orang, investor, terima, stok] = await Promise.all([
     baca(db.from("invoices").select("id, nomor, tanggal, created_at, keterangan, nominal, dpp, ppn, status, nomor_faktur, projects(klien), kontrak_klien(klien_nama, klien_npwp, klien_alamat, klien_nitku, kode_faktur, ppn_persen, pekerjaan, judul)").neq("status", "draf")),
-    baca(db.from("vendor_bills").select("id, nomor, vendor, proyek_nama, nominal, created_at, tanggal, akun, ppn, ppn_kredit, nomor_faktur, tanggal_faktur, npwp, status")),
+    baca(db.from("vendor_bills").select("id, nomor, vendor, proyek_nama, nominal, created_at, tanggal, akun, po_id, menunggu_invoice, ppn, ppn_kredit, nomor_faktur, tanggal_faktur, npwp, status")),
     baca(db.from("bank_transactions").select("id, tanggal, keterangan, arah, nominal, referensi_tipe, referensi_no, akun, status")),
     baca(db.from("payroll_periods").select("bulan, status, payroll_lines(id, employee_id, gaji_pokok, tunjangan, uang_makan, transport, lembur, sppd, bonus, potongan_bpjs, bpjs_jht_p, bpjs_jp_p, bpjs_kes_p, bpjs_jkk_p, bpjs_jkm_p, pph21, pph21_dasar, potongan_lain, potongan_kasbon, bersih)")),
     baca(db.from("payroll_line_sites").select("line_id, upah, uang_makan, transport, tunjangan_site, lembur, bpjs")),
@@ -50,6 +50,8 @@ export async function muatData(db: KlienCloudflare, atur: AturBuku): Promise<Dat
     baca(db.from("jurnal_manual").select("*")),
     baca(db.from("employees").select("id, nama")),
     baca(db.from("investors").select("id, employee_id")),
+    baca(db.from("po_terima").select("bill_id, po_id, tanggal, ke_gudang, nilai_hutang, purchase_orders(nomor, nominal, project_id)").gt("nilai_hutang", 0).not("bill_id", "is", null)),
+    baca(db.from("stok_mutasi").select("tanggal, jenis, jumlah, harga, project_id, stok_barang(nama), projects(kode)").gt("harga", 0)),
   ]);
   const nama = new Map(orang.map((o) => [o.id, o.nama]));
   const investorNama = new Map(investor.map((i) => [i.id, nama.get(i.employee_id)]));
@@ -70,6 +72,11 @@ export async function muatData(db: KlienCloudflare, atur: AturBuku): Promise<Dat
       return d ? [{ ...p, dokumen: d.nomor, lawan: d.klien ?? d.vendor, npwp: d.npwp }] : [];
     }),
     aset, manual,
+    terima: terima.map((t) => {
+      const po = rel(t.purchase_orders);
+      return { ...t, po_nomor: po?.nomor, po_nominal: po?.nominal, persediaan: Boolean(t.ke_gudang) && !po?.project_id };
+    }),
+    stok: stok.map((m) => ({ ...m, nama: rel(m.stok_barang)?.nama, kode: rel(m.projects)?.kode })),
   };
 }
 
@@ -134,7 +141,12 @@ export function periksaBuku(b: Buku, sampai: string) {
     .map((v) => ({ nomor: String(v.nomor), pihak: String(v.vendor), sisa: sisa(v.nomor, v.id, n(v.nominal), "keluar") }))
     .filter((x) => x.sisa);
   const bankPerlu = b.data.bank.filter((t) => t.status === "perlu_cek" && !t.akun && dalam(String(t.tanggal))).length;
-  return { klien, vendor, bankPerlu, kliring: saldoAkun(b.jurnal).kliring };
+  const saldo = saldoAkun(b.jurnal);
+  const gudang = b.data.stok.filter((m) => String(m.tanggal) <= akhir).reduce((s, m) => s + nilaiMutasi(m), 0);
+  const tungguInvoice = b.data.bills.filter((v) => n(v.menunggu_invoice) && dalam(tanggalBill(v))).length;
+  // Sebelum pembukuan dimulai, jurnal hanya memuat satu bulan sehingga saldonya belum bisa dibandingkan dengan gudang.
+  const persediaan = b.atur.mulai && Math.abs(gudang - saldo.persediaan) >= 1000 ? { buku: saldo.persediaan, gudang } : null;
+  return { klien, vendor, bankPerlu, kliring: saldo.kliring, tungguInvoice, persediaan };
 }
 
 // ------------------------------------------------------------------ pajak

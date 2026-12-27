@@ -270,5 +270,15 @@ export const MIGRASI: readonly { id: string; sql: readonly string[] }[] = [
       "CREATE INDEX IF NOT EXISTS idx_drive_arsip_status ON drive_arsip(status, waktu);",
       "CREATE TABLE IF NOT EXISTS drive_folder (\n  jalur TEXT PRIMARY KEY,\n  id    TEXT NOT NULL\n);"
     ]
+  },
+  {
+    "id": "0019_hutang_barang",
+    "sql": [
+      "ALTER TABLE vendor_bills ADD COLUMN menunggu_invoice INTEGER NOT NULL DEFAULT 0;",
+      "ALTER TABLE po_terima ADD COLUMN bill_id TEXT REFERENCES vendor_bills(id) ON DELETE SET NULL;",
+      "ALTER TABLE po_terima ADD COLUMN nilai_hutang INTEGER NOT NULL DEFAULT 0;",
+      "CREATE INDEX IF NOT EXISTS idx_po_terima_bill ON po_terima(bill_id);",
+      "CREATE INDEX IF NOT EXISTS idx_vendor_bills_po ON vendor_bills(po_id);"
+    ]
   }
 ];

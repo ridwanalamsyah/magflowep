@@ -51,6 +51,27 @@ export function ringkasBarang(r: { nama: string; qty: number; satuan: string }[]
 export const butirRab = (r: BarisPenawaran[] | null | undefined) =>
   (r ?? []).map((b) => ({ kategori: b.kategori, uraian: `${b.nama} (${tulisQty(b.qty)} ${b.satuan})`.slice(0, 200), nilai: kali(b.qty, b.modal) })).filter((b) => b.nilai > 0);
 
+/** Harga satuan tiap baris PO. Baris tanpa harga (borongan) memakai sisa total PO, dibagi rata menurut jumlahnya. */
+export function hargaPesanan(rincian: BarisPesanan[], nominal: number): number[] {
+  const kosong = rincian.filter((b) => !b.harga);
+  const qty = kosong.reduce((n, b) => n + Number(b.qty), 0);
+  const bagi = qty > 0 ? Math.max(0, nominal - totalHarga(rincian)) / qty : 0;
+  return rincian.map((b) => Number(b.harga) || bagi);
+}
+
+/**
+ * Hutang yang timbul dari barang yang baru datang, per baris. Yang sudah ditagih vendor untuk PO itu (misalnya uang muka)
+ * tidak dihitung dua kali.
+ */
+export function hutangDatang(baru: number[], sudahDatang: number, sudahDitagih: number): number[] {
+  let sisa = Math.max(0, sudahDatang + baru.reduce((n, x) => n + x, 0) - sudahDitagih);
+  return baru.map((x) => {
+    const h = Math.min(x, sisa);
+    sisa -= h;
+    return h;
+  });
+}
+
 /** Yang sudah datang per baris pesanan. */
 export function hitungTerima(rincian: BarisPesanan[] | null | undefined, terima: { baris: unknown; qty: unknown }[]) {
   const baris = (rincian ?? []).map((b, i) => {

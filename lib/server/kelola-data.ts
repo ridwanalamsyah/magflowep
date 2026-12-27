@@ -395,12 +395,21 @@ export const ATURAN: Record<JenisKelola, Aturan> = {
     kunciUbah: selain(["terbuka", "dijadwalkan"], "Tagihan ini sudah lunas. Kembalikan dulu bila salah tandai."),
     kunciHapus: selain(["terbuka"], "tagihan sudah dijadwalkan atau lunas. Kembalikan dulu ke belum dibayar."),
     kunciData: (ctx, r) => bulanTertutup(ctx.admin, tanggalBill(r)),
+    kunciHapusData: async (ctx, r) => {
+      for (const t of await tanggalDatang(ctx, r)) {
+        const k = await bulanTertutup(ctx.admin, t);
+        if (k) return k;
+      }
+      return null;
+    },
     sebelumUbah: async (ctx, n, lama) => {
       if (Number(n.ppn) >= Number(n.nominal)) throw new GalatApi(422, "PPN harus lebih kecil dari total tagihan.", "data_tidak_valid");
       const { data: p } = await ctx.admin.from("pajak_potong").select("id").eq("bill_id", String(lama.id)).limit(1);
       if (p?.length && (Number(n.nominal) !== Number(lama.nominal) || Number(n.ppn) !== Number(lama.ppn))) throw new GalatApi(409, "Pajak tagihan ini sudah dipotong. Hapus dulu catatan potongannya di Pajak.", "terkunci");
       if (n.tanggal) await wajibBulanTerbuka(ctx.admin, n.tanggal);
-      return { ...n, tanggal: n.tanggal || lama.tanggal, ppn_kredit: n.ppn_kredit ? 1 : 0, npwp: String(n.npwp ?? "").replace(/\D/g, "") || null };
+      if ((n.akun || null) !== (lama.akun || null)) await wajibBulanTerbuka(ctx.admin, ...(await tanggalDatang(ctx, lama)));
+      // Nomor sementara dari PO diganti nomor invoice vendor: invoicenya sudah ada.
+      return { ...n, menunggu_invoice: lama.menunggu_invoice && n.nomor === lama.nomor ? 1 : 0, tanggal: n.tanggal || lama.tanggal, ppn_kredit: n.ppn_kredit ? 1 : 0, npwp: String(n.npwp ?? "").replace(/\D/g, "") || null };
     },
   },
   opname: {
@@ -560,6 +569,10 @@ export const ATURAN: Record<JenisKelola, Aturan> = {
     sebelumUbah: (_c, n, lama) => {
       if (Array.isArray(lama.rincian) && lama.rincian.length && n.isi !== lama.isi) throw new GalatApi(409, "Isi kiriman ini diambil dari stok gudang. Hapus surat jalannya lalu buat lagi, stoknya kembali otomatis.", "terkunci");
       return n;
+    },
+    kunciHapusData: async (ctx, r) => {
+      const { data } = await ctx.admin.from("stok_mutasi").select("tanggal").eq("surat_jalan_id", String(r.id)).limit(1);
+      return data?.length ? bulanTertutup(ctx.admin, data[0].tanggal) : null;
     },
     sesudahHapus: async (ctx, r) => {
       if (r.mutation_id) await ctx.admin.from("stock_mutations").delete().eq("id", r.mutation_id);
@@ -1364,6 +1377,12 @@ async function ambilBaris(ctx: Konteks, a: Aturan, id: string, peran: Peran[]) {
   if (a.milik && r[a.milik] !== ctx.pegawai.id) throw new GalatApi(403, "Hanya pengaju yang bisa mengubahnya. Penyetuju cukup menyetujui atau menolak.", "tanpa_hak");
   if (a.tabel === "performance_reviews" && r.employee_id === ctx.pegawai.id) throw new GalatApi(403, "Penilaian diri sendiri diubah oleh penilai lain.", "tanpa_hak");
   return { r, pid };
+}
+
+/** Tanggal datangnya barang yang menjadi hutang ini; jurnalnya ikut tanggal itu. */
+async function tanggalDatang(ctx: Konteks, bill: Baris): Promise<unknown[]> {
+  const { data } = await ctx.admin.from("po_terima").select("tanggal").eq("bill_id", String(bill.id));
+  return [...new Set((data ?? []).map((t) => t.tanggal))];
 }
 
 async function alasanKunci(ctx: Konteks, a: Aturan, r: Baris) {

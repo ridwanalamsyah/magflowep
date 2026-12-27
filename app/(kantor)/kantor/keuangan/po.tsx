@@ -81,7 +81,7 @@ export async function PurchaseOrder({ ctx, saring }: { ctx: Ctx; saring?: string
     <>
       <Kepala
         judul="Purchase order"
-        keterangan="Disetujui finance; di atas Rp200 juta perlu persetujuan direktur. Barang yang datang dicocokkan dengan pesanannya di sini."
+        keterangan="Disetujui finance; di atas Rp200 juta perlu persetujuan direktur. Barang yang datang dicocokkan dengan pesanannya dan langsung tercatat sebagai hutang vendor."
         aksi={<TombolUnduh href="/api/kantor/ekspor/po" />}
       />
       <Saring
@@ -124,7 +124,7 @@ export async function PurchaseOrder({ ctx, saring }: { ctx: Ctx; saring?: string
                       </Sel>
                       <Sel kanan>
                         {formatRupiah(Number(r.nominal))}
-                        {ditagih > 0 && <Sub><span className={ditagih > Number(r.nominal) ? "font-medium text-bahaya" : ""}>Ditagih vendor {formatRupiah(ditagih)}</span></Sub>}
+                        {ditagih > 0 && <Sub><span className={ditagih > Number(r.nominal) ? "font-medium text-bahaya" : ""}>Hutang ke vendor {formatRupiah(ditagih)}</span></Sub>}
                       </Sel>
                       <Sel>
                         <Lencana nada={n}>{l}</Lencana>

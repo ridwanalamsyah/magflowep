@@ -2,6 +2,7 @@ import { pesanPenagihan } from "@/lib/server/pesan-tagihan";
 import { PurchaseOrder } from "./po";
 import { UmurPiutang } from "./piutang";
 import { Kelola } from "@/components/kantor/kelola";
+import { FormLembar } from "@/components/kantor/form-lembar";
 import { bolehKelola } from "@/lib/server/kelola-data";
 import Link from "next/link";
 import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
@@ -157,7 +158,7 @@ export default async function Keuangan({ searchParams }: { searchParams: Promise
 
   if (tab === "hutang") {
     const [{ data }, { data: proyekHutang }, { data: poSah }] = await Promise.all([
-      ctx.sb.from("vendor_bills").select("id, nomor, vendor, proyek_nama, nominal, jatuh_tempo, status, po_id").order("jatuh_tempo"),
+      ctx.sb.from("vendor_bills").select("id, nomor, vendor, proyek_nama, nominal, jatuh_tempo, status, po_id, menunggu_invoice").order("jatuh_tempo"),
       ctx.sb.from("projects").select("id, kode, nama").order("kode"),
       ctx.sb.from("purchase_orders").select("id, nomor, vendor, nominal").eq("status", "disetujui").order("created_at", { ascending: false }),
     ]);
@@ -166,7 +167,7 @@ export default async function Keuangan({ searchParams }: { searchParams: Promise
     const bolehCatat = punya(ctx, ["finance", "direktur"]);
     return (
       <>
-        <Kepala judul="Hutang vendor" keterangan="Tagihan vendor dan subkon. Opname subkon yang disetujui otomatis masuk ke sini." aksi={<TombolUnduh href="/api/kantor/ekspor/hutang" />} />
+        <Kepala judul="Hutang vendor" keterangan="Barang PO yang datang dan opname subkon yang disetujui otomatis masuk ke sini." aksi={<TombolUnduh href="/api/kantor/ekspor/hutang" />} />
         <Bagian rapat>
           {rows.length === 0 ? (
             <div className="p-5">
@@ -183,6 +184,7 @@ export default async function Keuangan({ searchParams }: { searchParams: Promise
                       <Sel>
                         {r.vendor as string}
                         <Sub>{r.nomor as string}{r.po_id && nomorPo.has(r.po_id as string) ? ` · ${nomorPo.get(r.po_id as string)}` : ""}</Sub>
+                        {r.menunggu_invoice ? <Sub>Menunggu invoice vendor, jatuh tempo masih perkiraan</Sub> : null}
                       </Sel>
                       <Sel>{r.proyek_nama as string}</Sel>
                       <Sel kanan>{formatRupiah(Number(r.nominal))}</Sel>
@@ -192,6 +194,28 @@ export default async function Keuangan({ searchParams }: { searchParams: Promise
                       </Sel>
                       <Sel kanan>
                         <span className="inline-flex flex-wrap justify-end gap-2">
+                          {bolehCatat && Boolean(r.menunggu_invoice) && r.status !== "lunas" && (
+                            <FormLembar
+                              label="Isi invoice"
+                              varian="utama"
+                              judul="Invoice dari vendor"
+                              ket={`${r.vendor} · barang datang senilai ${formatRupiah(Number(r.nominal))}`}
+                              aksi="hutang_lengkapi"
+                              tetap={{ id: r.id }}
+                              tombol="Simpan invoice"
+                              berhasil="Invoice vendor tersimpan"
+                              isian={[
+                                { nama: "nomor", label: "Nomor invoice vendor", wajib: true },
+                                { nama: "nominal", label: "Total tagihan termasuk PPN (Rp)", tipe: "rupiah", wajib: true, bawaan: String(r.nominal) },
+                                { nama: "ppn", label: "PPN di dalamnya (Rp)", tipe: "rupiah" },
+                                { nama: "tanggal", label: "Tanggal invoice", tipe: "tanggal", wajib: true, bawaan: hariIni },
+                                { nama: "jatuhTempo", label: "Jatuh tempo", tipe: "tanggal", wajib: true, bawaan: r.jatuh_tempo as string },
+                                { nama: "nomorFaktur", label: "Nomor faktur pajak" },
+                                { nama: "tanggalFaktur", label: "Tanggal faktur pajak", tipe: "tanggal" },
+                                { nama: "npwp", label: "NPWP atau NIK vendor", petunjuk: "16 angka, dipakai untuk bukti potong" },
+                              ]}
+                            />
+                          )}
                           {r.status === "terbuka" && <TombolAksi aksi="hutang_status" payload={{ id: r.id, status: "dijadwalkan" }} label="Jadwalkan bayar" />}
                           {r.status !== "lunas" && <TombolAksi aksi="hutang_status" payload={{ id: r.id, status: "lunas" }} label="Tandai lunas" tahan />}
                           {bolehCatat && <Kelola jenis="hutang" id={r.id as string} terkunci={r.status === "lunas"} />}
@@ -207,7 +231,7 @@ export default async function Keuangan({ searchParams }: { searchParams: Promise
         <Opname ctx={ctx} />
         {bolehCatat && (
           <div className="mt-5">
-            <Bagian judul="Catat tagihan vendor" keterangan="Untuk invoice supplier atau jasa yang bukan opname subkon.">
+            <Bagian judul="Catat tagihan vendor" keterangan="Untuk tagihan yang belum masuk otomatis, misalnya jasa, sewa, atau uang muka ke vendor.">
               <FormAksi
                 aksi="hutang_buat"
                 bisaTutup="Catat tagihan vendor"
@@ -216,7 +240,7 @@ export default async function Keuangan({ searchParams }: { searchParams: Promise
                 isian={[
                   { nama: "vendor", label: "Vendor", wajib: true, saran: await saranVendor(ctx) },
                   { nama: "nomor", label: "Nomor invoice vendor", wajib: true },
-                  { nama: "poId", label: "Purchase order", tipe: "pilih", kosongNull: true, opsi: (poSah ?? []).map((p) => ({ nilai: p.id as string, label: `${p.nomor} · ${p.vendor} · ${formatRupiahRingkas(Number(p.nominal))}` })), petunjuk: "Pilih supaya totalnya bisa dibandingkan dengan PO" },
+                  { nama: "poId", label: "Purchase order", tipe: "pilih", kosongNull: true, opsi: (poSah ?? []).map((p) => ({ nilai: p.id as string, label: `${p.nomor} · ${p.vendor} · ${formatRupiahRingkas(Number(p.nominal))}` })), petunjuk: "Bila barangnya sudah datang, invoice ini mengisi hutang yang sudah tercatat" },
                   {
                     nama: "projectId",
                     label: "Proyek",
