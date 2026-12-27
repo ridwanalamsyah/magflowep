@@ -62,18 +62,18 @@ function FormPortalMasuk() {
       <JejakCahaya />
 
       <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center px-5 py-10">
-        <div className="masuk-kartu w-full max-w-[430px]">
-          <Link href="/" className="mb-7 flex justify-center">
+        <div className="masuk-kartu w-full max-w-[308px] sm:max-w-[430px]">
+          <Link href="/" className="mb-9 flex sm:mb-7 sm:justify-center">
             <MagflowBrandLockup mode="original" size="footer" />
           </Link>
 
-          <div className="rounded-[24px] border border-[#0b192f]/[0.08] bg-white/86 p-7 shadow-[0_24px_70px_-28px_rgba(11,26,51,0.22),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl sm:p-9">
+          <div className="sm:rounded-[24px] sm:border sm:border-[#0b192f]/[0.08] sm:bg-white/86 sm:p-9 sm:shadow-[0_24px_70px_-28px_rgba(11,26,51,0.22),inset_0_1px_0_rgba(255,255,255,0.95)] sm:backdrop-blur-2xl">
             <div className="mb-6">
-              <h1 className=" text-[26px] leading-tight font-semibold tracking-[-0.02em] text-[#0b192f] sm:text-[28px]">
+              <h1 className="text-[23px] leading-tight font-semibold tracking-[-0.02em] text-[#0b192f] sm:text-[28px]">
                 Masuk ke Portal
               </h1>
               <p className="mt-1.5 text-[14px] leading-relaxed text-[#0b192f]/60">
-                Untuk admin kantor, manajemen, dan klien proyek.
+                Untuk staf kantor, klien, dan investor.
               </p>
             </div>
 
@@ -96,7 +96,7 @@ function FormPortalMasuk() {
                   placeholder="nama@magflow.co.id"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="h-12 w-full rounded-xl border border-[#0b192f]/14 bg-white px-4 text-[15px] text-[#0b192f] transition placeholder:text-[#0b192f]/38 hover:border-[#0b192f]/28 focus:border-[#15499a] focus:ring-4 focus:ring-[#15499a]/12 focus:outline-none"
+                  className="h-[46px] w-full rounded-[10px] border border-[#0b192f]/14 bg-white px-3.5 text-[16px] sm:h-12 sm:rounded-xl sm:px-4 sm:text-[15px] text-[#0b192f] transition placeholder:text-[#0b192f]/38 hover:border-[#0b192f]/28 focus:border-[#15499a] focus:ring-4 focus:ring-[#15499a]/12 focus:outline-none"
                 />
               </div>
 
@@ -121,7 +121,7 @@ function FormPortalMasuk() {
                   placeholder="Masukkan kata sandi"
                   value={sandi}
                   onChange={(e) => setSandi(e.target.value)}
-                  className="h-12 w-full rounded-xl border border-[#0b192f]/14 bg-white px-4 text-[15px] text-[#0b192f] transition placeholder:text-[#0b192f]/38 hover:border-[#0b192f]/28 focus:border-[#15499a] focus:ring-4 focus:ring-[#15499a]/12 focus:outline-none"
+                  className="h-[46px] w-full rounded-[10px] border border-[#0b192f]/14 bg-white px-3.5 text-[16px] sm:h-12 sm:rounded-xl sm:px-4 sm:text-[15px] text-[#0b192f] transition placeholder:text-[#0b192f]/38 hover:border-[#0b192f]/28 focus:border-[#15499a] focus:ring-4 focus:ring-[#15499a]/12 focus:outline-none"
                 />
               </div>
 
@@ -150,7 +150,7 @@ function FormPortalMasuk() {
               <button
                 type="submit"
                 disabled={memuat}
-                className="group mt-1 flex h-12 w-full items-center justify-between rounded-xl bg-[#15499a] px-5 text-[15px] font-medium text-white shadow-[0_10px_24px_-12px_rgba(21,73,154,0.65)] transition hover:bg-[#0d3677] active:scale-[0.99] disabled:opacity-60"
+                className="group mt-1 flex h-[46px] w-full items-center justify-between rounded-[10px] bg-[#15499a] px-4 text-[15px] sm:h-12 sm:rounded-xl sm:px-5 font-medium text-white sm:shadow-[0_10px_24px_-12px_rgba(21,73,154,0.65)] transition hover:bg-[#0d3677] active:scale-[0.99] disabled:opacity-60"
               >
                 <span>{memuat ? "Memeriksa…" : perluKode ? "Verifikasi & masuk" : "Masuk"}</span>
                 <svg width="14" height="12" viewBox="0 0 14 12" fill="none" aria-hidden="true" className="transition-transform group-hover:translate-x-1">
@@ -159,7 +159,7 @@ function FormPortalMasuk() {
               </button>
             </form>
 
-            <p className="mt-5 text-center text-[13px] text-[#0b192f]/55">
+            <p className="mt-5 text-[13px] sm:text-center text-[#0b192f]/55">
               <a
                 href="https://wa.me/6281210616143?text=Halo%20admin%20Magflow%2C%20saya%20butuh%20bantuan%20masuk%20ke%20portal."
                 target="_blank"
@@ -171,13 +171,13 @@ function FormPortalMasuk() {
             </p>
           </div>
 
-          <p className="mt-6 flex items-center justify-center gap-5 text-[13px] text-[#0b192f]/60">
+          <p className="mt-10 flex items-center justify-between text-[13px] sm:mt-6 sm:justify-center sm:gap-5 text-[#0b192f]/60">
             <Link href="/" className="transition hover:text-[#0b192f]">
               ← Kembali ke situs
             </Link>
-            <span aria-hidden="true" className="text-[#0b192f]/20">•</span>
+            <span aria-hidden="true" className="hidden text-[#0b192f]/20 sm:inline">•</span>
             <a href={APK_DOWNLOAD_URL} className="transition hover:text-[#0b192f]">
-              Aplikasi Android teknisi
+              Aplikasi Android
             </a>
           </p>
         </div>
@@ -295,7 +295,7 @@ function JejakCahaya() {
       <div className="masuk-aurora masuk-aurora-1" />
       <div className="masuk-aurora masuk-aurora-2" />
       <div className="masuk-aurora masuk-aurora-3" />
-      <canvas ref={ref} className="absolute inset-0 h-full w-full" />
+      <canvas ref={ref} className="absolute inset-0 h-full w-full opacity-35 sm:opacity-100" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_50%,rgba(255,255,255,0.45)_0%,transparent_60%)]" />
     </div>
   );
@@ -304,7 +304,7 @@ function JejakCahaya() {
 /** Halaman masuk Panel Kantor & Portal Klien (otomatis mengarahkan sesuai jenis akun). */
 export default function PortalMasuk() {
   return (
-    <Suspense fallback={<main className="min-h-dvh bg-black" />}>
+    <Suspense fallback={<main className="min-h-dvh bg-[#f3f6fc]" />}>
       <FormPortalMasuk />
     </Suspense>
   );
