@@ -434,6 +434,13 @@ export class D1QueryBuilder<Row = BarisDefault, Result = Row[]> implements Promi
     return this;
   }
 
+  /** Sama persis tanpa membedakan huruf besar. Untuk isian pengguna: `%` dan `_` tidak menjadi pola seperti pada `ilike`. */
+  samaTeks(kolom: string, nilai: string): this {
+    const k = validIdSql(kolom);
+    this.filters.push({ sql: `lower(${this.tabel}.${k}) = lower(?)`, params: [nilai] });
+    return this;
+  }
+
   ilike(kolom: string, pola: string): this {
     const k = validIdSql(kolom);
     this.filters.push({ sql: `lower(${this.tabel}.${k}) LIKE lower(?)`, params: [pola] });

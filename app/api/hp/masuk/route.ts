@@ -43,7 +43,7 @@ export const POST = tangani(async (req: Request) => {
   const pakaiEmail = akun.includes("@");
   let query = admin.from("employees").select("id, nama, email, jenis, aktif, auth_user_id");
   if (pakaiEmail) {
-    query = query.ilike("email", akun);
+    query = query.samaTeks("email", akun);
   } else {
     if (!validasiHpIndonesia(normalisasiHp(akun))) throw new GalatApi(400, "Format nomor HP tidak valid.", "hp_tidak_valid");
     query = query.eq("no_hp", normalisasiHp(akun));
@@ -52,9 +52,6 @@ export const POST = tangani(async (req: Request) => {
 
   const gagal = () => new GalatApi(401, "Nomor HP atau kata sandi tidak sesuai.", "kredensial_salah");
   if (!emp || !emp.aktif) throw gagal();
-  if (emp.jenis !== "internal") {
-    throw new GalatApi(403, "Aplikasi lapangan khusus karyawan. Klien masuk lewat Portal Klien di website.", "bukan_karyawan");
-  }
   if (!emp.auth_user_id) {
     throw new GalatApi(403, "Akun aplikasi belum diaktifkan. Minta HR menerbitkan kata sandi.", "belum_aktif");
   }
@@ -66,6 +63,11 @@ export const POST = tangani(async (req: Request) => {
   const anon = await buatAnon(req);
   const { data: sesi, error } = await anon.auth.signInWithPassword({ email, password: sandi });
   if (error || !sesi.session) throw gagal();
+  // Diberitahukan setelah kata sandinya benar, supaya orang luar tidak bisa memeriksa nomor siapa yang terdaftar sebagai klien.
+  if (emp.jenis !== "internal") {
+    await admin.auth.admin.signOut(sesi.session.access_token);
+    throw new GalatApi(403, "Aplikasi lapangan khusus karyawan. Klien masuk lewat Portal Klien di website.", "bukan_karyawan");
+  }
   if (await masihSandiBawaan({ admin, user: { id: emp.auth_user_id as string } })) {
     await admin.auth.admin.signOut(sesi.session.access_token);
     throw new GalatApi(403, "Kata sandi awal harus diganti dulu. Masuk lewat website Magflow, buat kata sandi baru, lalu masuk lagi di sini.", "sandi_bawaan");

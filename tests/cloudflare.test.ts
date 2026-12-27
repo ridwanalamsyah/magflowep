@@ -316,3 +316,14 @@ test("tidak ada kueri dengan UNION lebih dari lima bagian (batas SQLite di Durab
     }
   assert.deepEqual(langgar, []);
 });
+
+test("email saat masuk dicocokkan persis: % dan _ bukan pola", async () => {
+  aturBindingUji({ db: buatD1Memori(), media: buatR2Memori() });
+  const admin = await buatKlienAdmin();
+  const cari = async (e: string) => ((await admin.from("employees").select("email").samaTeks("email", e)).data ?? []).length;
+  const { data } = await admin.from("employees").select("email").not("email", "is", null).limit(1);
+  const email = String(data![0].email);
+  assert.equal(await cari(email.toUpperCase()), 1);
+  for (const pola of [`${email.slice(0, -3)}%`, `_${email.slice(1)}`, "%"]) assert.equal(await cari(pola), 0, pola);
+  for (const rute of ["app/api/auth/portal/route.ts", "app/api/hp/masuk/route.ts"]) assert.ok(!readFileSync(path.resolve(import.meta.dirname, "..", rute), "utf8").includes("ilike("), rute);
+});

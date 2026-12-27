@@ -105,7 +105,7 @@ export async function POST(request: Request) {
     const { data: emp, error: empErr } = await admin
       .from("employees")
       .select("id, nama, email, no_hp, jabatan, jenis, aktif, auth_user_id, user_roles(role)")
-      .ilike("email", email)
+      .samaTeks("email", email)
       .eq("aktif", true)
       .maybeSingle();
 
