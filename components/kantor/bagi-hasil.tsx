@@ -34,11 +34,12 @@ export const labelModal = (diisi: boolean) => (diisi ? "Modal disetor" : "Kebutu
 const persenDariModal = (laba: number, modal: number | null) => (modal && laba <= modal ? `${persenTeks(Math.round((laba / modal) * 1000) / 10)} dari modal` : undefined);
 
 /** Empat angka yang menjawab: berapa nilai proyeknya, berapa modalnya, dan berapa untungnya. */
-export function AngkaLaba({ kontrak, modal, modalDiisi, labaRencana, laba, selesai }: { kontrak: number; modal: number | null; modalDiisi: boolean; labaRencana: number | null; laba: number | null; selesai: boolean }) {
+export function AngkaLaba({ kontrak, modal, modalDiisi, rencanaBiaya, labaRencana, laba, selesai }: { kontrak: number; modal: number | null; modalDiisi: boolean; rencanaBiaya: number; labaRencana: number | null; laba: number | null; selesai: boolean }) {
+  const putar = modalDiisi && modal ? Math.max(0, rencanaBiaya - modal) : 0;
   const beda = labaRencana !== null && laba !== null ? laba - labaRencana : 0;
   const isi: { label: string; nilai: number | null; ket?: string; nada?: string }[] = [
     { label: "Nilai proyek", nilai: kontrak || null },
-    { label: labelModal(modalDiisi), nilai: modal },
+    { label: labelModal(modalDiisi), nilai: modal, ket: putar ? `Ditambah ${formatRupiahRingkas(putar)} perputaran pembayaran klien, total biaya ${formatRupiahRingkas(rencanaBiaya)}` : undefined },
     { label: "Rencana untung", nilai: labaRencana, ket: labaRencana !== null ? persenDariModal(labaRencana, modal) : "Isi nilai kontrak dan RAB" },
     {
       label: selesai ? "Untung akhir" : "Perkiraan untung sekarang",
@@ -126,7 +127,7 @@ export function ModalDanBagiHasil({ x, judul = "Modal dan bagi hasil", angka = f
     <Bagian judul={judul} keterangan="Untung dibagi menurut perjanjian investor. Sisanya milik Magflow.">
       {angka && (
         <div className="mb-7 space-y-5">
-          <AngkaLaba kontrak={x.kontrak} modalDiisi={x.modalDiisi} modal={x.d.kebutuhan} labaRencana={x.d.labaRencana} laba={x.d.laba} selesai={x.selesai} />
+          <AngkaLaba rencanaBiaya={x.rencanaBiaya} kontrak={x.kontrak} modalDiisi={x.modalDiisi} modal={x.d.kebutuhan} labaRencana={x.d.labaRencana} laba={x.d.laba} selesai={x.selesai} />
           <SebabLaba labaRencana={x.d.labaRencana} laba={x.d.laba} biaya={x.biaya} />
         </div>
       )}

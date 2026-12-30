@@ -538,41 +538,28 @@ function UntungModal({ modal, untung, kontrak, selesai, diterima }: { modal: num
   );
 }
 
-/** Pembagian untung untuk perjanjian yang dihitung dari modal: bagian investor lebih dulu, lalu Magflow. */
+/** Untung investor untuk perjanjian yang dihitung dari modal. Sisa untung milik Magflow disebut, angkanya hanya di panel. */
 function PembagianModal({ p, bagi }: { p: ProyekInvestor; bagi: NonNullable<ProyekInvestor["bagi"]> }) {
   const naik = Math.max(0, (bagi.d.labaRencana ?? 0) - (bagi.d.laba ?? 0));
   const tetap = p.bagianSekarang !== null && p.bagianSekarang === p.bagianRencana;
-  const urut = [...bagi.d.baris].sort((a, b) => Number(b.nama === "Anda") - Number(a.nama === "Anda"));
+  const anda = bagi.d.baris.find((b) => b.nama === "Anda");
   return (
     <>
       {naik > 0 && (
         <div className={`mb-6 rounded-lg px-4 py-3 text-isi text-teks ${tetap ? "bg-lembut-baik" : "bg-lembut-waspada"}`}>
           <p className="font-semibold">{tetap ? "Biaya proyek naik, untung Anda tetap." : "Untung proyek tidak cukup untuk jatah penuh Anda."}</p>
           <p className="mt-0.5 text-label text-teks-2">
-            {tetap ? `Kenaikan ${formatRupiahRingkas(naik)} ditanggung Magflow dari untungnya sendiri.` : `Biaya naik ${formatRupiahRingkas(naik)} dari rencana. Kenaikannya sudah ditanggung Magflow lebih dulu.`}
+            {tetap ? `Kenaikan ${formatRupiahRingkas(naik)} ditanggung Magflow.` : `Biaya naik ${formatRupiahRingkas(naik)} dari rencana. Kenaikannya sudah ditanggung Magflow lebih dulu.`}
           </p>
         </div>
       )}
-      <ul className="divide-y divide-garis">
-        {urut.map((b, i) => {
-          const anda = b.nama === "Anda";
-          return (
-            <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1 py-4 first:pt-0">
-              <div className="min-w-0">
-                <p className="text-isi font-medium text-teks">{anda ? "Untuk Anda" : b.nama === "Magflow" ? "Untuk Magflow" : b.nama}</p>
-                <p className="mt-0.5 text-label text-pretty text-samar">
-                  {anda ? (b.laba && b.modal ? `${persenDari(b.laba, b.modal)} dari modal disetor, ${persenDari(b.laba, bagi.kontrak)} dari nilai proyek` : "Belum bisa dihitung") : b.ket}
-                </p>
-              </div>
-              <p className={`font-semibold tabular-nums ${anda ? "text-[28px] leading-tight tracking-[-0.02em] text-baik" : "text-isi-lg text-teks"}`}>{b.laba === null ? "–" : formatRupiah(b.laba)}</p>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="mt-2 border-t border-garis pt-4 text-label text-pretty text-samar">
-        {bagi.d.laba === null
-          ? "Untung belum bisa diperkirakan karena nilai kontrak atau rencana biaya belum diisi."
-          : `${bagi.selesai ? "Untung" : "Perkiraan untung"} proyek ${formatRupiah(bagi.d.laba)}: nilai proyek ${formatRupiahRingkas(bagi.kontrak)} dikurangi semua biaya.${bagi.selesai ? "" : " Perkiraan, bukan jaminan."}`}
+      <p className="text-label text-teks-2">Untuk Anda</p>
+      <p className="mt-1 text-[32px] leading-tight font-semibold tracking-[-0.03em] text-baik tabular-nums sm:text-[40px]">{anda?.laba == null ? "–" : formatRupiah(anda.laba)}</p>
+      <p className="mt-1.5 text-isi text-teks">
+        {anda?.laba && anda.modal ? `${persenDari(anda.laba, anda.modal)} dari modal disetor, ${persenDari(anda.laba, bagi.kontrak)} dari nilai proyek` : bagi.d.laba === null ? "Belum bisa diperkirakan karena nilai kontrak atau rencana biaya belum diisi." : "Proyek ini belum untung."}
+      </p>
+      <p className="mt-5 border-t border-garis pt-4 text-label text-pretty text-samar">
+        Magflow mengerjakan proyek dan menanggung kenaikan biaya. Sisa untung proyek menjadi hak Magflow sesuai perjanjian.{bagi.selesai ? "" : " Angka di atas perkiraan, bukan jaminan."}
       </p>
     </>
   );
@@ -585,7 +572,7 @@ function Proyek({ p, persen, maksModal }: { p: ProyekInvestor; persen: number | 
   const banding = [
     { nama: "Pekerjaan", rencana: p.jadwal ? `${p.jadwal.rencana}%` : "Belum ada", nyata: p.jadwal ? `${p.jadwal.realisasi}%` : p.progres !== null ? `${p.progres}%` : "Belum ada", awas: Boolean(p.jadwal && p.jadwal.rencana - p.jadwal.realisasi >= 5) },
     { nama: "Biaya", rencana: p.rencanaBiaya ? formatRupiahRingkas(p.rencanaBiaya) : "Belum ada", nyata: formatRupiahRingkas(p.terpakai), awas: p.rencanaBiaya > 0 && p.terpakai > p.rencanaBiaya },
-    ...(p.tampilNilai
+    ...(p.tampilNilai && !maksModal
       ? [{ nama: "Laba proyek", rencana: p.labaRencana === null ? "Belum ada" : formatRupiahRingkas(p.labaRencana), nyata: p.labaSekarang === null ? "Belum ada" : formatRupiahRingkas(p.labaSekarang), awas: p.labaRencana !== null && p.labaSekarang !== null && p.labaSekarang < p.labaRencana }]
       : []),
   ];
@@ -661,7 +648,7 @@ function Proyek({ p, persen, maksModal }: { p: ProyekInvestor; persen: number | 
       {p.bagi && !maksModal && (
         <Bagian kel="proyek" judul="Untung proyek dan pembagiannya" keterangan={p.bagi.d.baris.some((b) => b.pihak === "pekerja") ? "Berapa untuk Magflow, untuk Anda, dan untuk pekerja." : "Berapa untuk Magflow dan untuk Anda."}>
           <div className="mb-7 space-y-5">
-            <AngkaLaba kontrak={p.bagi.kontrak} modalDiisi={p.bagi.modalDiisi} modal={p.bagi.d.kebutuhan} labaRencana={p.bagi.d.labaRencana} laba={p.bagi.d.laba} selesai={p.bagi.selesai} />
+            <AngkaLaba rencanaBiaya={p.bagi.rencanaBiaya} kontrak={p.bagi.kontrak} modalDiisi={p.bagi.modalDiisi} modal={p.bagi.d.kebutuhan} labaRencana={p.bagi.d.labaRencana} laba={p.bagi.d.laba} selesai={p.bagi.selesai} />
             <SebabLaba labaRencana={p.bagi.d.labaRencana} laba={p.bagi.d.laba} biaya={p.bagi.biaya} />
           </div>
           <IsiBagiHasil modalDiisi={p.bagi.modalDiisi} d={p.bagi.d} selesai={p.bagi.selesai} />
@@ -690,7 +677,7 @@ function Proyek({ p, persen, maksModal }: { p: ProyekInvestor; persen: number | 
           </tbody>
         </table>
         <p className="mt-4 max-w-2xl text-label text-pretty text-samar">
-          {p.tampilNilai ? "Laba sekarang adalah perkiraan: nilai kontrak dikurangi biaya, memakai angka terbesar antara rencana dan yang sudah terpakai." : "Nilai kontrak dan laba proyek ini tidak ditampilkan. Tanyakan lewat bagian Tanya bila perlu."}
+          {maksModal ? `Biaya sekarang adalah biaya yang sudah tercatat sampai hari ini.${p.bagi?.modalDiisi && p.bagi.d.kebutuhan && p.rencanaBiaya > p.bagi.d.kebutuhan ? ` Modal ${formatRupiahRingkas(p.bagi.d.kebutuhan)} diputar bersama pembayaran klien, jadi biaya proyek bisa lebih besar dari modal.` : ""}` : p.tampilNilai ? "Laba sekarang adalah perkiraan: nilai kontrak dikurangi biaya, memakai angka terbesar antara rencana dan yang sudah terpakai." : "Nilai kontrak dan laba proyek ini tidak ditampilkan. Tanyakan lewat bagian Tanya bila perlu."}
         </p>
         {persen !== null && p.bagianSekarang !== null && !p.bagi && (
           <p className="mt-3 text-isi text-teks">

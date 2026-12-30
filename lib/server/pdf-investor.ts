@@ -92,8 +92,7 @@ export async function pdfInvestor(ctx: Konteks, investorId: string, jenis: strin
             ...(p.tampilNilai
               ? ([
                   ["Nilai kontrak", rp(p.kontrak)],
-                  ["Laba menurut rencana", rp(p.labaRencana)],
-                  ["Perkiraan laba sekarang", rp(p.labaSekarang)],
+                  ...(d.perjanjian.skema === "maks_modal" ? [] : [["Laba menurut rencana", rp(p.labaRencana)], ["Perkiraan laba sekarang", rp(p.labaSekarang)]]),
                   ...(p.bagianSekarang !== null ? [["Perkiraan bagian Anda", rp(p.bagianSekarang)]] : []),
                 ] as [string, string][])
               : []),
@@ -138,7 +137,7 @@ export async function pdfInvestor(ctx: Konteks, investorId: string, jenis: strin
         subjudul: nama,
         blok,
         penanda: sah,
-        catatanAkhir: "Perkiraan laba dihitung dari nilai kontrak dikurangi biaya, dengan angka terbesar antara rencana dan yang sudah terpakai pada tiap kelompok. Perkiraan bukan jaminan; bagi hasil mengikuti perjanjian.",
+        catatanAkhir: d.perjanjian.skema === "maks_modal" ? "Bagian Anda dihitung dari modal yang disetor. Kenaikan biaya ditanggung Magflow lebih dulu, dan bagian Anda baru berkurang bila untung proyek tidak cukup. Sisa untung proyek menjadi hak Magflow sesuai perjanjian. Perkiraan bukan jaminan." : "Perkiraan laba dihitung dari nilai kontrak dikurangi biaya, dengan angka terbesar antara rencana dan yang sudah terpakai pada tiap kelompok. Perkiraan bukan jaminan; bagi hasil mengikuti perjanjian.",
       },
     };
   }
