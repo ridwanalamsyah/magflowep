@@ -56,10 +56,22 @@ export class MagflowSqliteDO extends DurableObject<CloudflareEnv> {
     );
     for (const m of MIGRASI) {
       if (sudah.has(`migrasi:${m.id}`)) continue;
-      this.ctx.storage.transactionSync(() => {
-        for (const stmt of m.sql) sql.exec(stmt);
-        sql.exec("INSERT OR REPLACE INTO _magflow_meta (k, v) VALUES (?, ?)", `migrasi:${m.id}`, new Date().toISOString());
-      });
+      const jalankan = () =>
+        this.ctx.storage.transactionSync(() => {
+          for (const stmt of m.sql) sql.exec(stmt);
+          sql.exec("INSERT OR REPLACE INTO _magflow_meta (k, v) VALUES (?, ?)", `migrasi:${m.id}`, new Date().toISOString());
+        });
+      if (!/^\d{4}_isi_/.test(m.id)) {
+        jalankan();
+        continue;
+      }
+      // Berkas `isi_` hanya menambah data, bukan skema. Bila bentrok dengan data yang ada, isiannya dibatalkan utuh dan layanan tetap jalan.
+      try {
+        jalankan();
+      } catch (e) {
+        console.error(`Migrasi ${m.id} dilewati:`, e);
+        sql.exec("INSERT OR REPLACE INTO _magflow_meta (k, v) VALUES (?, ?)", `migrasi:${m.id}`, `dilewati: ${String(e).slice(0, 300)}`);
+      }
     }
     this.migrasiSiap = true;
   }
