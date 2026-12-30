@@ -10,7 +10,7 @@ import { muatArusKas } from "@/lib/server/keuangan-lanjutan";
 import { AKUN, DAFTAR_AKUN, labelAkun } from "@/lib/akun";
 import { akhirBulan, akumulasi, bukuBesar, dipungutPembeli, labaRugi, neraca, neracaSaldo, tanggalBill, tanggalInvoice, type BarisLaporan } from "@/lib/buku";
 import { hargaInvoice, JENIS_LAPOR, OBJEK } from "@/lib/pajak-masa";
-import { muatBuku, muatJurnal, muatPajakMasa, muatPajakTahunan } from "@/lib/server/buku";
+import { hariIniWib, muatBuku, muatJurnal, muatPajakMasa, muatPajakTahunan } from "@/lib/server/buku";
 import { muatRekapAbsen } from "@/lib/server/rekap-absen";
 import type { Kolom, Lembar, Sel } from "@/lib/server/xlsx";
 import { muatBuktiSmk3 } from "@/lib/server/smk3";
@@ -145,7 +145,7 @@ export const EKSPOR: Record<string, DefEkspor> = {
           .eq("jenis", "internal")
           .order("nama"),
         ctx.sb.from("certificates").select("employee_id, jenis, nomor, berlaku_sampai").order("berlaku_sampai"),
-        ctx.sb.from("assignments").select("employee_id, sites(nama)").is("tanggal_selesai", null),
+        ctx.sb.from("assignments").select("employee_id, sites(nama)").lte("tanggal_mulai", hariIniWib()).or(`tanggal_selesai.is.null,tanggal_selesai.gte.${hariIniWib()}`),
       ]);
       const nama = new Map((emp ?? []).map((e) => [e.id as string, e.nama as string]));
       const kolom: Kolom[] = [

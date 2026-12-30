@@ -41,6 +41,8 @@ const putusan = z.object({ id: uuid, setuju: z.boolean(), alasan: opsi(300) });
 
 export const SKEMA_INVESTOR = {
   investor_buat: z.object({ nama: teks(120), noHp: z.string().trim().regex(/^\+?\d{9,15}$/, "Nomor HP tidak valid"), email: z.string().trim().email("Email tidak valid").max(160), ...perjanjian }),
+  investor_dari_karyawan: z.object({ employeeId: uuid, ...perjanjian }),
+  investor_jadi_karyawan: z.object({ id: uuid, jabatan: teks(120), nik: opsi(40), statusKontrak: z.enum(["tetap", "pkwt", "harian"]) }),
   investor_ubah: z.object({ id: uuid, ...perjanjian }),
   investor_aktif: z.object({ id: uuid, aktif: z.boolean() }),
   investor_setoran: z.object({ investorId: uuid, tanggal, nominal: rupiah, keterangan: opsi(300) }),
@@ -103,9 +105,8 @@ async function kabariInvestor(ctx: Konteks, investorId: string, judul: string, i
 const kabariKantor = async (ctx: Konteks, peran: ("finance" | "direktur")[], judul: string, isi: string, tautan: string) =>
   kabari(ctx, await penerimaProyek(ctx.admin, null, peran), "persetujuan", judul, isi, tautan);
 
-/** Investor yang sedang masuk, atau null bila akun ini bukan investor. */
+/** Data investor milik akun yang sedang masuk, atau null. Pekerja juga bisa memilikinya: satu orang satu akun. */
 export async function investorMasuk(ctx: Konteks): Promise<string | null> {
-  if (ctx.pegawai.jenis !== "klien") return null;
   const { data } = await ctx.admin.from("investors").select("id").eq("employee_id", ctx.pegawai.id).maybeSingle();
   return (data?.id as string) ?? null;
 }
@@ -134,6 +135,13 @@ const SQL_SISA_UMUM = `((SELECT COALESCE(SUM(nominal), 0) FROM investor_allocati
 function periksaPerjanjian(d: { skema: string; persen: number | null; ketentuan?: string | null }) {
   if (d.skema !== "lainnya" && d.persen === null) throw new GalatApi(422, "Isi persen bagi hasilnya.", "isian_tidak_lengkap");
   if (d.skema === "lainnya" && !d.ketentuan) throw new GalatApi(422, "Tulis ketentuan bagi hasilnya.", "isian_tidak_lengkap");
+}
+/**
+ * Pemilik modal tidak boleh memutuskan uangnya sendiri, termasuk direktur. Bila direkturnya hanya satu dan ia
+ * juga investor, perlu orang kedua yang diberi peran direktur, misalnya komisaris.
+ */
+async function bukanModalSendiri(ctx: Konteks, investorId: unknown) {
+  if ((await investorMasuk(ctx)) === investorId) throw new GalatApi(403, "Ini modal Anda sendiri, jadi harus diputuskan direktur lain. Direktur kedua, misalnya komisaris, bisa ditambah di Akun dan akses.", "modal_sendiri");
 }
 const barisPerjanjian = (d: Omit<D<"investor_ubah">, "id">) => ({
   nomor_perjanjian: d.nomorPerjanjian,
@@ -184,9 +192,46 @@ export async function jalankanInvestor(ctx: Konteks, aksi: AksiInvestor, data: u
       return { id: i!.id };
     }
 
+    // Pekerja yang ikut menanam modal: akunnya tetap satu, dengan kata sandi yang sama.
+    case "investor_dari_karyawan": {
+      const d = data as D<"investor_dari_karyawan">;
+      hanyaDirektur();
+      periksaPerjanjian(d);
+      if (d.employeeId === ctx.pegawai.id) throw new GalatApi(403, "Data investor Anda sendiri dicatat direktur lain.", "modal_sendiri");
+      const e = await ambil(ctx, "employees", d.employeeId, "id, nama, jenis, aktif, email");
+      if (e.jenis !== "internal" || !e.aktif) throw new GalatApi(422, "Pilih karyawan yang masih aktif.", "data_tidak_valid");
+      if (!e.email) throw new GalatApi(422, "Isi dulu email orang ini di data karyawan. Email dipakai untuk masuk ke Portal Investor.", "isian_tidak_lengkap");
+      const { data: i, error } = await ctx.admin.from("investors").insert({ employee_id: d.employeeId, ...barisPerjanjian(d) }).select("id").single();
+      if (error || !i) {
+        if (error?.code === "23505") throw new GalatApi(409, "Orang ini sudah tercatat sebagai investor, atau nomor perjanjiannya sudah dipakai.", "duplikat");
+        galatDb(error, "Data investor gagal disimpan.");
+      }
+      await audit(ctx, "INVESTOR_BUAT", "investors", { id: i!.id, nama: e.nama, nomor: d.nomorPerjanjian, karyawan: true });
+      await kabari(ctx, [d.employeeId], "sistem", "Anda tercatat sebagai investor", "Buka Portal Investor di situs Magflow dengan email dan kata sandi yang sama.", "/investor");
+      return { id: i!.id };
+    }
+    // Kebalikannya: investor yang mulai bekerja. Portal investornya tetap terbuka.
+    case "investor_jadi_karyawan": {
+      const d = data as D<"investor_jadi_karyawan">;
+      hanyaDirektur();
+      const i = await ambil(ctx, "investors", d.id, "employee_id");
+      const { data: r, error } = await ctx.admin
+        .from("employees")
+        .update({ jenis: "internal", jabatan: d.jabatan, nik: d.nik || null, status_kontrak: d.statusKontrak, mulai_kerja: hariIni(), sisa_cuti: 12 })
+        .eq("id", i.employee_id as string)
+        .eq("jenis", "klien")
+        .select("id");
+      if (error?.code === "23505") throw new GalatApi(409, "NIK ini sudah dipakai karyawan lain.", "duplikat");
+      if (error) galatDb(error, "Data karyawan gagal disimpan.");
+      if (!r?.length) throw new GalatApi(409, "Orang ini sudah tercatat sebagai karyawan.", "duplikat");
+      await audit(ctx, "INVESTOR_JADI_KARYAWAN", "employees", { id: i.employee_id, jabatan: d.jabatan });
+      return { id: d.id };
+    }
+
     case "investor_ubah": {
       const d = data as D<"investor_ubah">;
       hanyaDirektur();
+      await bukanModalSendiri(ctx, d.id);
       periksaPerjanjian(d);
       const lama = await ambil(ctx, "investors", d.id);
       const { error } = await ctx.admin.from("investors").update(barisPerjanjian(d)).eq("id", d.id);
@@ -200,6 +245,8 @@ export async function jalankanInvestor(ctx: Konteks, aksi: AksiInvestor, data: u
       const d = data as D<"investor_aktif">;
       hanyaDirektur();
       const i = await ambil(ctx, "investors", d.id, "employee_id");
+      const orang = await ambil(ctx, "employees", i.employee_id as string, "jenis");
+      if (orang.jenis === "internal") throw new GalatApi(409, "Akun ini juga dipakai bekerja. Aktif atau tidaknya diatur di halaman Karyawan.", "akun_pekerja");
       const { error } = await ctx.admin.from("employees").update({ aktif: d.aktif }).eq("id", i.employee_id as string);
       if (error) galatDb(error, "Perubahan gagal disimpan.");
       if (!d.aktif) {
@@ -229,6 +276,7 @@ export async function jalankanInvestor(ctx: Konteks, aksi: AksiInvestor, data: u
       const d = data as D<"investor_setoran_putus">;
       const nilai = putus(d);
       const r = await ambil(ctx, "investor_deposits", d.id);
+      await bukanModalSendiri(ctx, r.investor_id);
       await ubahBila(ctx, "investor_deposits", d.id, ["menunggu"], { status: d.setuju ? "disetujui" : "ditolak", ...nilai });
       await audit(ctx, d.setuju ? "INVESTOR_SETORAN_SETUJU" : "INVESTOR_SETORAN_TOLAK", "investor_deposits", { id: d.id, alasan: d.alasan });
       if (d.setuju) await kabariInvestor(ctx, r.investor_id as string, "Setoran Anda tercatat", `${formatRupiah(Number(r.nominal))}, diterima ${formatTanggalPendek(r.tanggal as string)}. Tanda terimanya ada di bagian Dokumen.`, "dokumen");
@@ -238,6 +286,7 @@ export async function jalankanInvestor(ctx: Konteks, aksi: AksiInvestor, data: u
       const d = data as D<"investor_setoran_batal">;
       hanyaDirektur();
       const r = await ambil(ctx, "investor_deposits", d.id);
+      await bukanModalSendiri(ctx, r.investor_id);
       const n = await jalankanSql(
         `UPDATE investor_deposits SET status = 'dibatalkan', alasan = ?3, diputus_oleh = ?4, diputus_at = ?5 WHERE id = ?2 AND status = 'disetujui' AND nominal <= ${SQL_SISA}`,
         r.investor_id, d.id, d.alasan, ctx.pegawai.id, kini,
@@ -268,6 +317,7 @@ export async function jalankanInvestor(ctx: Konteks, aksi: AksiInvestor, data: u
       const d = data as D<"investor_tempatkan_putus">;
       const nilai = putus(d);
       const r = await ambil(ctx, "investor_allocations", d.id);
+      await bukanModalSendiri(ctx, r.investor_id);
       await ubahBila(ctx, "investor_allocations", d.id, ["menunggu"], { status: d.setuju ? "disetujui" : "ditolak", ...nilai });
       await audit(ctx, d.setuju ? "INVESTOR_TEMPAT_SETUJU" : "INVESTOR_TEMPAT_TOLAK", "investor_allocations", { id: d.id, alasan: d.alasan });
       if (d.setuju) await kabariInvestor(ctx, r.investor_id as string, "Modal Anda sudah ditempatkan", `${formatRupiah(Number(r.nominal))} untuk ${await namaTempat(ctx, r.project_id as string | null)}.`, "ringkasan");
@@ -297,6 +347,7 @@ export async function jalankanInvestor(ctx: Konteks, aksi: AksiInvestor, data: u
       const d = data as D<"investor_pindah_putus">;
       const nilai = putus(d);
       const r = await ambil(ctx, "investor_moves", d.id);
+      await bukanModalSendiri(ctx, r.investor_id);
       await ubahBila(ctx, "investor_moves", d.id, ["menunggu_direktur"], { status: d.setuju ? "menunggu_investor" : "ditolak_direktur", ...nilai });
       await audit(ctx, d.setuju ? "INVESTOR_PINDAH_SETUJU" : "INVESTOR_PINDAH_TOLAK", "investor_moves", { id: d.id, alasan: d.alasan });
       if (d.setuju) {
@@ -308,6 +359,7 @@ export async function jalankanInvestor(ctx: Konteks, aksi: AksiInvestor, data: u
     case "investor_pindah_batal": {
       const d = data as D<"investor_pindah_batal">;
       const r = await ambil(ctx, "investor_moves", d.id);
+      await bukanModalSendiri(ctx, r.investor_id);
       if (!dir && r.status !== "menunggu_direktur") throw new GalatApi(403, "Usulan yang sudah disetujui dibatalkan direktur.", "tanpa_hak");
       await ubahBila(ctx, "investor_moves", d.id, [r.status as string].filter((s) => s.startsWith("menunggu")), { status: "dibatalkan" });
       await audit(ctx, "INVESTOR_PINDAH_BATAL", "investor_moves", { id: d.id });
@@ -335,6 +387,7 @@ export async function jalankanInvestor(ctx: Konteks, aksi: AksiInvestor, data: u
       const d = data as D<"investor_bagi_putus">;
       const nilai = putus(d);
       const r = await ambil(ctx, "investor_payouts", d.id);
+      await bukanModalSendiri(ctx, r.investor_id);
       await ubahBila(ctx, "investor_payouts", d.id, ["menunggu"], { status: d.setuju ? "terjadwal" : "ditolak", ...nilai });
       await audit(ctx, d.setuju ? "INVESTOR_BAGI_SETUJU" : "INVESTOR_BAGI_TOLAK", "investor_payouts", { id: d.id, alasan: d.alasan });
       if (d.setuju) await kabariInvestor(ctx, r.investor_id as string, "Bagi hasil dijadwalkan", `${r.periode}, dibayar ${formatTanggalPendek(r.jadwal as string)}.`, "hasil");
@@ -344,6 +397,7 @@ export async function jalankanInvestor(ctx: Konteks, aksi: AksiInvestor, data: u
       const d = data as D<"investor_bagi_bayar">;
       if (d.tanggal > hariIni()) throw new GalatApi(422, "Tanggal transfer belum terjadi.", "data_tidak_valid");
       const r = await ambil(ctx, "investor_payouts", d.id);
+      await bukanModalSendiri(ctx, r.investor_id);
       await ubahBila(ctx, "investor_payouts", d.id, ["terjadwal"], { status: "dibayar", dibayar_tanggal: d.tanggal });
       await audit(ctx, "INVESTOR_BAGI_BAYAR", "investor_payouts", d);
       await kabariInvestor(ctx, r.investor_id as string, "Bagi hasil sudah dikirim", `${formatRupiah(Number(r.nominal) - Number(r.pajak))} untuk ${r.periode}, ditransfer ${formatTanggalPendek(d.tanggal)}.`, "hasil");

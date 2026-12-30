@@ -91,7 +91,7 @@ export async function muatPortal(proyekDiminta?: string): Promise<DataPortal> {
     if (e instanceof GalatApi) throw e;
     throw new GalatApi(401, "Sesi berakhir. Silakan masuk lagi.", "sesi_berakhir");
   }
-  if (await investorMasuk(ctx)) throw new GalatApi(403, "Akun ini memakai Portal Investor.", "investor");
+  if (ctx.pegawai.jenis === "klien" && (await investorMasuk(ctx))) throw new GalatApi(403, "Akun ini memakai Portal Investor.", "investor");
   const [daftar, { data: notif }] = await Promise.all([
     proyekDiizinkan(ctx),
     ctx.pegawai.jenis === "klien"

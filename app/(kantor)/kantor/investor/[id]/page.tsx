@@ -48,7 +48,7 @@ export default async function DetailInvestor({ params }: { params: Promise<{ id:
   if (!punyaGlobal(ctx, ["finance", "direktur"])) return <TanpaAkses />;
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const direktur = punyaGlobal(ctx, ["direktur"]);
+  const punyaDirektur = punyaGlobal(ctx, ["direktur"]);
   const [d, { data: alo }, { data: pr }, { data: e }] = await Promise.all([
     muatInvestor(ctx, id, { semuaStatus: true }).catch((x) => {
       if (x instanceof GalatApi && x.status === 404) return null;
@@ -59,6 +59,9 @@ export default async function DetailInvestor({ params }: { params: Promise<{ id:
     ctx.admin.from("investors").select("employees(auth_user_id, no_hp)").eq("id", id).maybeSingle(),
   ]);
   if (!d) notFound();
+  // Modal sendiri diputuskan direktur lain; server menolaknya juga.
+  const sendiri = d.employeeId === ctx.pegawai.id;
+  const direktur = punyaDirektur && !sendiri;
   const akun = (Array.isArray(e?.employees) ? e?.employees[0] : e?.employees) as { auth_user_id: string | null; no_hp: string } | null;
   const nama = new Map((pr ?? []).map((p) => [p.id as string, p.nama as string]));
   const UMUM = { nilai: "umum", label: "Perusahaan secara umum" };
@@ -73,7 +76,7 @@ export default async function DetailInvestor({ params }: { params: Promise<{ id:
       <Kepala
         judul={d.nama}
         atas={<Link href="/kantor/investor">Investor</Link>}
-        keterangan={`${kalimatBagiHasil(d.perjanjian)}.${d.aktif ? "" : " Akun nonaktif."}`}
+        keterangan={`${kalimatBagiHasil(d.perjanjian)}.${d.pekerja ? " Orang ini juga karyawan." : ""}${d.aktif ? "" : " Akun nonaktif."}`}
         aksi={
           <Link prefetch={false} href={`/investor?investor=${id}`} className="tombol tombol-kedua !min-h-9 !px-3.5 text-label">
             Lihat seperti investor
@@ -94,6 +97,12 @@ export default async function DetailInvestor({ params }: { params: Promise<{ id:
         }
       />
       <div className="space-y-5">
+        {sendiri && (
+          <p className="rounded-lg bg-lembut px-4 py-3 text-isi text-teks">
+            Ini modal Anda sendiri. Setoran, penempatan, dan bagi hasilnya diputuskan direktur lain.
+            {punyaDirektur && " Kalau direkturnya baru satu, tambahkan orang kedua, misalnya komisaris, di Akun dan akses."}
+          </p>
+        )}
         <Bagian judul="Setoran" rapat>
           {d.setoran.length > 0 && (
             <div className="px-5">
@@ -322,10 +331,32 @@ export default async function DetailInvestor({ params }: { params: Promise<{ id:
             {direktur ? (
               <div className="flex flex-wrap items-start gap-2">
                 {d.aktif && <FormSandi employeeId={d.employeeId} nama={d.nama} sudahAda={Boolean(akun?.auth_user_id)} />}
-                <TombolAksi aksi="investor_aktif" payload={{ id, aktif: !d.aktif }} label={d.aktif ? "Nonaktifkan akun" : "Aktifkan akun"} varian={d.aktif ? "bahaya" : "kedua"} tahan />
+                {d.pekerja ? (
+                  <Link prefetch={false} href={`/kantor/tim/${d.employeeId}`} className="tombol tombol-kedua !min-h-9 !px-3.5 text-label">
+                    Buka data karyawan
+                  </Link>
+                ) : (
+                  <>
+                    <TombolAksi aksi="investor_aktif" payload={{ id, aktif: !d.aktif }} label={d.aktif ? "Nonaktifkan akun" : "Aktifkan akun"} varian={d.aktif ? "bahaya" : "kedua"} tahan />
+                    {d.aktif && (
+                      <FormAksi
+                        aksi="investor_jadi_karyawan"
+                        tetap={{ id }}
+                        bisaTutup="Orang ini mulai bekerja"
+                        tombol="Jadikan karyawan juga"
+                        berhasil="Tercatat sebagai karyawan, portal investornya tetap terbuka"
+                        isian={[
+                          { nama: "jabatan", label: "Jabatan", wajib: true },
+                          { nama: "nik", label: "NIK karyawan" },
+                          { nama: "statusKontrak", label: "Status kontrak", tipe: "pilih", wajib: true, bawaan: "pkwt", opsi: [{ nilai: "tetap", label: "Tetap" }, { nilai: "pkwt", label: "PKWT" }, { nilai: "harian", label: "Harian" }] },
+                        ]}
+                      />
+                    )}
+                  </>
+                )}
               </div>
             ) : (
-              <Kosong>Kata sandi dan status akun investor diatur direktur.</Kosong>
+              <Kosong>{sendiri ? "Ini akun Anda sendiri. Kata sandinya diganti di Akun saya." : "Kata sandi dan status akun investor diatur direktur."}</Kosong>
             )}
           </Bagian>
         </div>

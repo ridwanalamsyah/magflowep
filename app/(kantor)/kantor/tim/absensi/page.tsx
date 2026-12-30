@@ -64,7 +64,12 @@ export default async function Absensi({ searchParams }: { searchParams: Promise<
     if (a.jenis === "pulang") b.pulang = a;
     baris.set(k, b);
   }
-  const belum = (tugas ?? []).filter((x) => ![...baris.values()].some((b) => b.employee_id === x.employee_id && b.masuk));
+  // Satu orang boleh bertugas di beberapa site; cukup hadir di salah satunya.
+  const belumMap = new Map<string, string[]>();
+  for (const x of tugas ?? [])
+    if (![...baris.values()].some((b) => b.employee_id === x.employee_id && b.masuk))
+      belumMap.set(x.employee_id as string, [...(belumMap.get(x.employee_id as string) ?? []), (site.get(x.site_id as string)?.nama as string) ?? ""]);
+  const belum = [...belumMap].map(([employee_id, tempat]) => ({ employee_id, tempat: [...new Set(tempat)].filter(Boolean).join(", ") }));
   const tglLabel = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" }).format(new Date(`${tanggal}T12:00:00+07:00`));
 
   const sel = (a: Record<string, unknown> | undefined) => {
@@ -177,9 +182,9 @@ export default async function Absensi({ searchParams }: { searchParams: Promise<
           ) : (
             <ul className="divide-y divide-garis">
               {belum.map((x) => (
-                <li key={`${x.employee_id}${x.site_id}`} className="flex justify-between gap-3 py-2.5 text-label first:pt-0 last:pb-0">
-                  <span className="text-teks">{(nama.get(x.employee_id as string)?.nama as string) ?? "Karyawan"}</span>
-                  <span className="text-samar">{(site.get(x.site_id as string)?.nama as string) ?? ""}</span>
+                <li key={x.employee_id} className="flex justify-between gap-3 py-2.5 text-label first:pt-0 last:pb-0">
+                  <span className="text-teks">{(nama.get(x.employee_id)?.nama as string) ?? "Karyawan"}</span>
+                  <span className="text-right text-samar">{x.tempat}</span>
                 </li>
               ))}
             </ul>

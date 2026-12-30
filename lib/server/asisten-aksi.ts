@@ -66,7 +66,7 @@ const TINDAKAN: Record<string, Tindakan> = {
   proyek_ubah: { judul: "Ubah proyek", peran: P, halaman: (d) => `/kantor/proyek/${d.id}`, tabel: "projects", catatan: "kirim semua isian, termasuk yang tidak berubah" },
   proyek_status: { judul: "Ubah status proyek", peran: P, halaman: (d) => `/kantor/proyek/${d.id}`, tabel: "projects" },
   site_buat: { judul: "Tambah site", peran: P, halaman: proyek("tim"), catatan: "minta koordinat dari pengguna, jangan dikira-kira" },
-  penugasan_tambah: { judul: "Tugaskan karyawan ke site", peran: ["hr", "pm", "direktur"], halaman: "/kantor/tim" },
+  penugasan_tambah: { judul: "Tugaskan karyawan ke site", peran: ["hr", "pm", "direktur"], halaman: "/kantor/tim", catatan: "selesai boleh kosong bila belum tahu" },
   jadwal_simpan: { judul: "Simpan pekerjaan jadwal", peran: P, halaman: proyek("jadwal"), tabel: "project_tasks", catatan: "tanpa id = pekerjaan baru; bobot persen" },
   jadwal_progres: { judul: "Ubah progres pekerjaan", peran: P, halaman: "/kantor/proyek", tabel: "project_tasks" },
   rab_simpan: { judul: "Simpan butir RAB", peran: J, halaman: proyek("biaya"), tabel: "project_budget" },

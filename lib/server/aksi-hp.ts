@@ -2,6 +2,7 @@ import { formatTanggalPendek } from "@/lib/format";
 import type { KlienCloudflare } from "@/lib/cloudflare/client";
 import { BUTIR_PADAM, hitungLemburJam, namaInsiden, type AksiHp, type DataAksi } from "@/lib/kontrak/hp";
 import { nilaiUji, normalisasiKolom } from "@/lib/kontrak/uji";
+import { siteDiTitik } from "@/lib/penugasan";
 import { tanggalLokal } from "@/lib/salat";
 import { buatPermintaan } from "@/lib/server/aksi-lanjutan";
 import { galatDb, GalatApi, jagaAkunDirektur, punyaPeran, type Konteks } from "@/lib/server/konteks";
@@ -30,7 +31,20 @@ async function siteSaya(ctx: Konteks, siteId: string) {
     .eq("id", siteId)
     .maybeSingle();
   if (!data) throw new GalatApi(403, "Anda tidak ditugaskan di site ini.", "bukan_site_anda");
-  return data as { id: string; nama: string; project_id: string; zona_waktu: string };
+  return data as SiteAbsen;
+}
+
+type SiteAbsen = { id: string; nama: string; project_id: string; zona_waktu: string; lat: number; lng: number; radius_m: number };
+
+/** Semua site tempat orang ini bertugas pada tanggal itu. */
+async function siteBertugas(ctx: Konteks, hari: string): Promise<SiteAbsen[]> {
+  const { data } = await ctx.admin
+    .from("assignments")
+    .select("sites(id, nama, project_id, zona_waktu, lat, lng, radius_m)")
+    .eq("employee_id", ctx.pegawai.id)
+    .lte("tanggal_mulai", hari)
+    .or(`tanggal_selesai.is.null,tanggal_selesai.gte.${hari}`);
+  return ((data ?? []) as Baris[]).flatMap((t) => (t.sites ? [t.sites as SiteAbsen] : []));
 }
 
 /** Empat karakter acak tanpa huruf yang mudah tertukar (0/O, 1/I). */
@@ -83,7 +97,7 @@ async function nomor(ctx: Konteks, awalan: string): Promise<string> {
 type Penangan<A extends AksiHp> = (ctx: Konteks, d: DataAksi<A>) => Promise<Hasil>;
 
 const absen: Penangan<"absen"> = async (ctx, d) => {
-  const site = await siteSaya(ctx, d.siteId);
+  let site = await siteSaya(ctx, d.siteId);
   fotoMilik(ctx, [d.fotoPath]);
   if (d.jenis === "masuk" && !d.apd.every((a) => a.ok)) {
     throw new GalatApi(422, "APD belum lengkap. Lengkapi dulu sebelum absen masuk.", "apd_kurang");
@@ -94,7 +108,7 @@ const absen: Penangan<"absen"> = async (ctx, d) => {
 
   const { data: hariIni } = await ctx.sb
     .from("attendance")
-    .select("id, jenis, waktu_server, waktu_hp, offline")
+    .select("id, site_id, jenis, waktu_server, waktu_hp, offline")
     .eq("employee_id", ctx.pegawai.id)
     .gte("waktu_server", awal)
     .order("waktu_server");
@@ -104,6 +118,17 @@ const absen: Penangan<"absen"> = async (ctx, d) => {
   }
   if (d.jenis === "pulang" && !masuk) {
     throw new GalatApi(422, "Belum ada absen masuk hari ini.", "belum_masuk");
+  }
+
+  // Proyek mengikuti lokasi: orang yang bertugas di beberapa site cukup datang dan absen di mana saja hari itu.
+  if (d.lat != null && d.lng != null && !siteDiTitik([site], d.lat, d.lng)) {
+    const lain = siteDiTitik(await siteBertugas(ctx, hari), d.lat, d.lng);
+    if (lain) site = lain;
+    // Pulang di luar semua area dicatat di tempat masuknya, supaya satu hari tetap satu site.
+    else if (d.jenis === "pulang" && masuk && masuk.site_id !== site.id) {
+      const { data: asal } = await ctx.admin.from("sites").select("id, nama, project_id, zona_waktu, lat, lng, radius_m").eq("id", masuk.site_id as string).maybeSingle();
+      if (asal) site = asal as SiteAbsen;
+    }
   }
 
   const { data: att, error } = await ctx.sb
@@ -160,6 +185,8 @@ const absen: Penangan<"absen"> = async (ctx, d) => {
   return {
     id: att.id,
     status: att.status,
+    siteId: site.id,
+    siteNama: site.nama,
     dalamArea: att.dalam_area,
     jarakM: Math.round(Number(att.jarak_m ?? 0)),
     waktuServer: att.waktu_server,
@@ -563,14 +590,8 @@ const pengajuan: Penangan<"pengajuan"> = async (ctx, d) => {
     .single();
   if (error || !data) galatDb(error, "Pengajuan gagal dikirim.");
 
-  const { data: tugas } = await ctx.admin
-    .from("assignments")
-    .select("sites(project_id)")
-    .eq("employee_id", ctx.pegawai.id)
-    .is("tanggal_selesai", null)
-    .limit(1)
-    .maybeSingle();
-  const projectId = ((tugas?.sites as unknown as Baris | null)?.project_id as string) ?? null;
+  const [tugas] = await siteBertugas(ctx, tanggalLokal("Asia/Jakarta"));
+  const projectId = tugas?.project_id ?? null;
   const penyetuju = await penyetujuUntuk(ctx, projectId, d.jenis === "cuti" ? ["hr", "site_lead"] : ["site_lead", "pm"]);
   await kabari(ctx, penyetuju, "persetujuan", `Pengajuan ${d.jenis}`, `${ctx.pegawai.nama}: ${d.alasan}${jam ? ` (${jam} jam)` : ""}`);
   return { id: data.id, jam };
@@ -711,8 +732,7 @@ const permintaan_barang: Penangan<"permintaan_barang"> = async (ctx, d) => {
   const site = await siteSaya(ctx, d.siteId);
   if (!punyaPeran(ctx, ["teknisi", "site_lead", "hse", "pm", "direktur"], site.project_id)) {
     // Karyawan yang ditugaskan di site ini boleh meminta barang walau perannya belum diisi.
-    const { data: tugas } = await ctx.admin.from("assignments").select("id").eq("employee_id", ctx.pegawai.id).eq("site_id", d.siteId).is("tanggal_selesai", null).limit(1);
-    if (!tugas?.length) throw new GalatApi(403, "Anda tidak terlibat di proyek ini.", "tanpa_hak");
+    if (!(await siteBertugas(ctx, tanggalLokal("Asia/Jakarta"))).some((s) => s.id === d.siteId)) throw new GalatApi(403, "Anda tidak terlibat di proyek ini.", "tanpa_hak");
   }
   return buatPermintaan(ctx, { projectId: site.project_id, siteId: site.id, dibutuhkan: d.dibutuhkan ?? null, barang: d.barang, catatan: d.catatan ?? null });
 };

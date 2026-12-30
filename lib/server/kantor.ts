@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { bacaKonteks, GalatApi, PERAN_KANTOR, type Konteks } from "@/lib/server/konteks";
+import { investorMasuk } from "@/lib/server/aksi-investor";
 import type { Peran } from "@/lib/peran";
 
 /**
@@ -17,7 +18,8 @@ export const konteksKantor = cache(async (): Promise<Konteks> => {
     throw e;
   }
   if (ctx.pegawai.jenis !== "internal") redirect("/portal");
-  if (!ctx.peran.some((p) => PERAN_KANTOR.includes(p.role))) redirect("/aplikasi");
+  // Pekerja lapangan tanpa peran kantor bekerja lewat aplikasi; yang juga investor diarahkan ke portalnya.
+  if (!ctx.peran.some((p) => PERAN_KANTOR.includes(p.role))) redirect((await investorMasuk(ctx)) ? "/investor" : "/aplikasi");
   return ctx;
 });
 

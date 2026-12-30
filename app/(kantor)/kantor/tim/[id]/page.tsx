@@ -5,6 +5,7 @@ import { FormSertifikat } from "@/components/kantor/form-sertifikat";
 import { Bagian, Kepala, Kosong, Lencana, Sel, Sub, Tabel, TanpaAkses } from "@/components/kantor/ui";
 import { PROGRAM_TK, programTkSah } from "@/lib/bpjs";
 import { formatTanggalPendek } from "@/lib/format";
+import { kalimatTugas } from "@/lib/penugasan";
 import { LABEL_PERAN, type Peran } from "@/lib/peran";
 import { bolehBukaKaryawan, bolehBukaProyek, konteksKantor, punya, punyaGlobal } from "@/lib/server/kantor";
 
@@ -28,18 +29,19 @@ export default async function DetailKaryawan({ params }: { params: Promise<{ id:
   if (!e) notFound();
   const klien = e.jenis === "klien";
   if (klien && !kelolaData) notFound();
-  const [{ data: sert }, { data: tugas }, { data: peran }, { data: bpjs }] = await Promise.all([
+  const hariIni = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+  const [{ data: sert }, { data: tugas }, { data: peran }, { data: bpjs }, { data: investor }] = await Promise.all([
     ctx.sb.from("certificates").select("id, jenis, nomor, berlaku_sampai, file_url").eq("employee_id", id).order("berlaku_sampai"),
-    ctx.sb.from("assignments").select("id, tanggal_mulai, sites(nama, project_id, projects(kode, nama))").eq("employee_id", id).is("tanggal_selesai", null),
+    ctx.sb.from("assignments").select("id, tanggal_mulai, tanggal_selesai, sites(nama, project_id, projects(kode, nama))").eq("employee_id", id).or(`tanggal_selesai.is.null,tanggal_selesai.gte.${hariIni}`).order("tanggal_mulai"),
     ctx.sb.from("user_roles").select("role, project_id").eq("employee_id", id),
     kelolaData ? ctx.admin.from("bpjs_peserta").select("tk_program, kes").eq("employee_id", id).maybeSingle() : { data: null },
+    kelolaData ? ctx.admin.from("investors").select("id").eq("employee_id", id).maybeSingle() : { data: null },
   ]);
-  const hariIni = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
   const batas = new Date(Date.now() + 7 * 3_600_000 + 30 * 86_400_000).toISOString().slice(0, 10);
   const statusSert = (t: string | null): [string, "baik" | "peringatan" | "bahaya" | "netral"] =>
     !t ? ["Tanpa batas", "netral"] : t < hariIni ? ["Habis", "bahaya"] : t <= batas ? ["Segera habis", "peringatan"] : ["Berlaku", "baik"];
 
-  type Tugas = { id: string; tanggal_mulai: string; sites: { nama: string; project_id: string; projects: { kode: string; nama: string } | null } | null };
+  type Tugas = { id: string; tanggal_mulai: string; tanggal_selesai: string | null; sites: { nama: string; project_id: string; projects: { kode: string; nama: string } | null } | null };
   const daftarTugas = (tugas ?? []) as unknown as Tugas[];
 
   return (
@@ -50,6 +52,7 @@ export default async function DetailKaryawan({ params }: { params: Promise<{ id:
           <>
             {[e.jabatan, KONTRAK[e.status_kontrak as string], e.nik].filter(Boolean).join(" · ")}
             {!e.aktif && " · Nonaktif"}
+            {investor && " · Juga investor"}
           </>
         }
         aksi={
@@ -207,7 +210,7 @@ export default async function DetailKaryawan({ params }: { params: Promise<{ id:
 
         <div className="min-w-0 space-y-5">
           {!klien && (
-          <Bagian judul="Penugasan aktif" keterangan="Penugasan diatur dari halaman proyek, tab Tim dan site.">
+          <Bagian judul="Jadwal tugas" keterangan="Yang sedang berjalan dan yang akan datang. Diatur dari halaman proyek, tab Tim dan site.">
             {daftarTugas.length === 0 ? (
               <p className="text-label text-samar">Di kantor, tidak sedang ditugaskan.</p>
             ) : (
@@ -217,7 +220,7 @@ export default async function DetailKaryawan({ params }: { params: Promise<{ id:
                     <>
                       <span className="block text-label font-medium text-teks">{t.sites?.nama}</span>
                       <span className="block text-[12px] text-samar">
-                        {t.sites?.projects?.kode} · sejak {formatTanggalPendek(t.tanggal_mulai)}
+                        {t.sites?.projects?.kode} · {kalimatTugas({ mulai: t.tanggal_mulai, selesai: t.tanggal_selesai }, hariIni)}
                       </span>
                     </>
                   );

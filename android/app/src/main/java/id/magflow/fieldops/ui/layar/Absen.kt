@@ -120,13 +120,13 @@ fun LayarAbsen() {
     DenganIzin(
         listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
         "Absen $jenis",
-        "Lokasi diambil sekali saat absen untuk memastikan Anda berada di area ${site.nama}.",
+        if (b.siteTugas.size > 1) "Lokasi diambil sekali saat absen untuk mengenali Anda sedang di proyek mana." else "Lokasi diambil sekali saat absen untuk memastikan Anda berada di area ${site.nama}.",
         onBatal = nav::kembali,
-    ) { AlurAbsen(site, jenis, b.fitToWorkHariIni) }
+    ) { AlurAbsen(site, b.siteTugas, jenis, b.fitToWorkHariIni) }
 }
 
 @Composable
-private fun AlurAbsen(site: Site, jenis: String, sudahFit: Boolean) {
+private fun AlurAbsen(siteAwal: Site, siteTugas: List<Site>, jenis: String, sudahFit: Boolean) {
     val w = LocalWadah.current
     val nav = LocalNav.current
     val ctx = LocalContext.current
@@ -135,6 +135,8 @@ private fun AlurAbsen(site: Site, jenis: String, sudahFit: Boolean) {
 
     var tahap by remember { mutableStateOf(Tahap.LOKASI) }
     var titik by remember { mutableStateOf<Titik?>(null) }
+    // Proyek mengikuti lokasi: orang yang bertugas di beberapa tempat tidak perlu memilih.
+    var site by remember { mutableStateOf(siteAwal) }
     var masalah by remember { mutableStateOf<String?>(null) }
     var mencari by remember { mutableStateOf(false) }
     var alasanLuar by remember { mutableStateOf("") }
@@ -199,6 +201,7 @@ private fun AlurAbsen(site: Site, jenis: String, sudahFit: Boolean) {
                 return@launch
             }
             w.sesi.simpanLokasiTerakhir(t.lat, t.lng, t.waktuMs)
+            site = Lokasi.pilihSite(t.lat, t.lng, siteAwal, siteTugas, masuk = jenis == "masuk")
             titik = t
         }
     }
@@ -335,13 +338,14 @@ private fun AlurAbsen(site: Site, jenis: String, sudahFit: Boolean) {
                         Text("Mencari lokasi Anda", style = MaterialTheme.typography.bodyMedium, color = Warna.TeksRedup)
                     }
                     luarArea -> {
-                        Pesan("Anda ${jarakTeks(jarak)} dari site. Absen tetap tercatat dan diperiksa site lead.", Nada.WASPADA)
+                        Pesan("Anda ${jarakTeks(jarak)} dari ${site.nama}. Absen tetap tercatat dan diperiksa site lead.", Nada.WASPADA)
                         Isian(alasanLuar, { alasanLuar = it }, "Alasan di luar area", petunjuk = "Contoh: ambil material di gudang", baris = 2)
                     }
                     else -> Row {
                         Icon(Icons.Filled.CheckCircle, null, tint = Warna.Aman, modifier = Modifier.size(20.dp))
                         Column(Modifier.padding(start = 10.dp)) {
                             Text("Di dalam area ${site.nama}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Warna.Aman)
+                            if (siteTugas.size > 1 && site.projectNama != null) Text("Proyek ${site.projectNama}", style = MaterialTheme.typography.bodyMedium, color = Warna.Teks)
                             Text("${jarakTeks(jarak)} dari titik pusat, akurasi GPS ${t.akurasi.toInt()} m", style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar)
                         }
                     }

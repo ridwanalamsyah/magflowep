@@ -8,6 +8,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Looper
 import id.magflow.fieldops.data.Sesi
+import id.magflow.fieldops.data.Site
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.asin
@@ -69,6 +70,17 @@ object Lokasi {
         loc ?: return null
         val palsu = if (Build.VERSION.SDK_INT >= 31) loc.isMock else @Suppress("DEPRECATION") loc.isFromMockProvider
         return Titik(loc.latitude, loc.longitude, loc.accuracy, System.currentTimeMillis(), palsu)
+    }
+
+    /**
+     * Site untuk absen di titik ini: yang areanya memuat titik (terdekat bila lebih dari satu). Di luar semua area,
+     * absen masuk memakai site terdekat, sedangkan absen pulang tetap di tempat masuknya. Aturannya sama dengan server.
+     */
+    fun pilihSite(lat: Double, lng: Double, bawaan: Site, daftar: List<Site>, masuk: Boolean): Site {
+        fun jarak(s: Site) = jarakM(lat, lng, s.lat, s.lng)
+        if (jarak(bawaan) <= bawaan.radiusM) return bawaan
+        val terdekat = daftar.minByOrNull(::jarak)
+        return daftar.filter { jarak(it) <= it.radiusM }.minByOrNull(::jarak) ?: (if (masuk) terdekat else null) ?: bawaan
     }
 
     /** Periksa titik: lokasi palsu, akurasi buruk, atau loncatan > 150 km/jam dari titik sah terakhir. */

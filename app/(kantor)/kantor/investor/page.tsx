@@ -7,33 +7,37 @@ import { terbukaDanTerbaru } from "@/lib/server/daftar";
 import { konteksKantor, punyaGlobal } from "@/lib/server/kantor";
 import { hariIniWib } from "@/lib/server/investor";
 import { isianPerjanjian } from "./isian";
+import { Orang } from "./orang";
 
 export const dynamic = "force-dynamic";
 
-const TAB = ["investor", "tanya", "kabar", "umum", "proyek"] as const;
+const TAB = ["investor", "orang", "tanya", "kabar", "umum", "proyek"] as const;
 const n = (v: unknown) => Number(v ?? 0);
 
-export default async function Investor({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function Investor({ searchParams }: { searchParams: Promise<{ tab?: string; siapa?: string }> }) {
   const ctx = await konteksKantor();
   if (!punyaGlobal(ctx, ["finance", "direktur"])) return <TanpaAkses />;
   const direktur = punyaGlobal(ctx, ["direktur"]);
-  const { tab: t } = await searchParams;
-  const tab = TAB.includes(t as (typeof TAB)[number]) ? (t as (typeof TAB)[number]) : "investor";
+  const { tab: t, siapa } = await searchParams;
+  const tab = TAB.includes(t as (typeof TAB)[number]) && (t !== "orang" || direktur) ? (t as (typeof TAB)[number]) : "investor";
   const sb = ctx.sb;
-  const [iv, dep, alo, mov, pay, tny, pr] = await Promise.all([
-    sb.from("investors").select("*, employees(nama, email, aktif, auth_user_id)").order("created_at"),
+  const [iv, dep, alo, mov, pay, tny, pr, kry] = await Promise.all([
+    sb.from("investors").select("*, employees(nama, email, aktif, jenis, jabatan, auth_user_id)").order("created_at"),
     sb.from("investor_deposits").select("investor_id, nominal, status"),
     sb.from("investor_allocations").select("investor_id, project_id, nominal, status"),
     sb.from("investor_moves").select("investor_id, dari_project, ke_project, nominal, status"),
-    sb.from("investor_payouts").select("investor_id, nominal, pajak, jadwal, status"),
+    sb.from("investor_payouts").select("investor_id, project_id, nominal, pajak, jadwal, status"),
     terbukaDanTerbaru(() => sb.from("investor_questions").select("*").order("created_at", { ascending: false }), (q) => q.is("jawab", null), 100),
     sb.from("projects").select("id, nama, status, nilai_kontrak").order("kode"),
+    direktur && tab === "investor" ? ctx.admin.from("employees").select("id, nama, jabatan").eq("jenis", "internal").eq("aktif", true).order("nama") : Promise.resolve({ data: [] as Record<string, unknown>[] }),
   ]);
   const investor = (iv.data ?? []).map((i) => {
-    const e = (Array.isArray(i.employees) ? i.employees[0] : i.employees) as { nama: string; email: string; aktif: boolean; auth_user_id: string | null } | null;
+    const e = (Array.isArray(i.employees) ? i.employees[0] : i.employees) as { nama: string; email: string; aktif: boolean; jenis: string; jabatan: string | null; auth_user_id: string | null } | null;
     const milik = (r: { data: Record<string, unknown>[] | null }, s: string) => (r.data ?? []).filter((x) => x.investor_id === i.id && x.status === s);
     return {
       id: i.id as string,
+      employeeId: i.employee_id as string,
+      pekerja: e?.jenis === "internal",
       nama: e?.nama ?? "",
       email: e?.email ?? "",
       aktif: Boolean(e?.aktif),
@@ -45,6 +49,7 @@ export default async function Investor({ searchParams }: { searchParams: Promise
         milik(mov, "selesai").map((x) => ({ dari_project: x.dari_project as string | null, ke_project: x.ke_project as string | null, nominal: n(x.nominal) })),
       ),
       dibayar: milik(pay, "dibayar").reduce((a, x) => a + n(x.nominal), 0),
+      hasil: milik(pay, "dibayar").reduce((a, x) => a.set((x.project_id as string) ?? UMUM, (a.get((x.project_id as string) ?? UMUM) ?? 0) + n(x.nominal)), new Map<string, number>()),
       menunggu: [dep, alo, pay].reduce((a, r) => a + milik(r, "menunggu").length, 0) + milik(mov, "menunggu_direktur").length,
     };
   });
@@ -56,6 +61,9 @@ export default async function Investor({ searchParams }: { searchParams: Promise
       const x = perProyek.get(p) ?? { modal: 0, orang: 0 };
       perProyek.set(p, { modal: x.modal + v, orang: x.orang + 1 });
     }
+  const calon = (kry.data ?? [])
+    .filter((e) => e.id !== ctx.pegawai.id && !investor.some((i) => i.employeeId === e.id))
+    .map((e) => ({ nilai: e.id as string, label: `${e.nama}${e.jabatan ? ` · ${e.jabatan}` : ""}` }));
   const totalModal = investor.reduce((a, i) => a + i.modal, 0);
   const terjadwal = (pay.data ?? []).filter((p) => p.status === "terjadwal").sort((a, b) => String(a.jadwal).localeCompare(String(b.jadwal)));
   const belumDijawab = (tny.data ?? []).filter((q) => !q.jawab);
@@ -79,6 +87,7 @@ export default async function Investor({ searchParams }: { searchParams: Promise
         aktif={tab}
         item={[
           { id: "investor", label: "Daftar investor", href: "/kantor/investor", jumlah: investor.reduce((a, i) => a + i.menunggu, 0) || undefined },
+          ...(direktur ? [{ id: "orang", label: "Semua orang", href: "/kantor/investor?tab=orang" }] : []),
           { id: "tanya", label: "Pertanyaan", href: "/kantor/investor?tab=tanya", jumlah: belumDijawab.length || undefined },
           { id: "kabar", label: "Kabar", href: "/kantor/investor?tab=kabar" },
           { id: "umum", label: "Modal umum", href: "/kantor/investor?tab=umum" },
@@ -103,6 +112,9 @@ export default async function Investor({ searchParams }: { searchParams: Promise
                             {i.nama}
                           </Link>
                           <Sub>{!i.aktif ? "Akun nonaktif" : i.punyaSandi ? i.email : "Belum punya kata sandi"}</Sub>
+                          <span className="mt-1 block">
+                            <Lencana nada={i.pekerja ? "aksen" : "baik"}>{i.pekerja ? "Pekerja dan investor" : "Investor"}</Lencana>
+                          </span>
                         </Sel>
                         <Sel>{i.ketentuan}</Sel>
                         <Sel kanan>
@@ -138,7 +150,29 @@ export default async function Investor({ searchParams }: { searchParams: Promise
                 ]}
               />
             </Bagian>
+            {calon.length > 0 && (
+              <Bagian judul="Karyawan yang ikut menanam modal" keterangan="Akunnya tetap satu. Gajinya jalan seperti biasa, modal dan bagi hasilnya dilihat di Portal Investor.">
+                <FormAksi
+                  aksi="investor_dari_karyawan"
+                  tombol="Simpan"
+                  berhasil="Karyawan tercatat sebagai investor"
+                  bisaTutup="Pilih karyawan"
+                  isian={[{ nama: "employeeId", label: "Karyawan", tipe: "pilih", wajib: true, lebar: "penuh", opsi: calon }, ...isianPerjanjian()]}
+                />
+              </Bagian>
+            )}
           </>
+        )}
+
+        {tab === "orang" && (
+          <Orang
+            pilih={siapa}
+            namaProyek={namaProyek}
+            modal={investor.map((i) => {
+              const j = terjadwal.find((p) => p.investor_id === i.id);
+              return { ...i, terjadwal: j ? { nominal: n(j.nominal), jadwal: j.jadwal as string } : null };
+            })}
+          />
         )}
 
         {tab === "tanya" && (

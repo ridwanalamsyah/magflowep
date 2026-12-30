@@ -58,8 +58,9 @@ export default async function PortalInvestor({ searchParams }: { searchParams: P
   const q = await searchParams;
   let d: DataInvestor;
   let internal: boolean;
+  let panel: boolean;
   try {
-    ({ d, internal } = await muatPortalInvestor(q.investor));
+    ({ d, internal, panel } = await muatPortalInvestor(q.investor));
   } catch (e) {
     if (e instanceof GalatApi && e.kode === "perlu_dua_langkah") redirect("/pengaman");
     if (e instanceof GalatApi && e.kode === "bukan_investor") redirect("/portal");
@@ -85,6 +86,11 @@ export default async function PortalInvestor({ searchParams }: { searchParams: P
             {internal && (
               <Link href={`/kantor/investor/${d.id}`} className="rounded-lg px-3 py-1.5 text-label font-medium text-aksen hover:bg-aksen/[0.06]">
                 Kembali ke panel
+              </Link>
+            )}
+            {panel && !internal && (
+              <Link href="/kantor/akun" className="hidden rounded-lg px-3 py-1.5 text-label font-medium text-aksen hover:bg-aksen/[0.06] sm:block">
+                Panel Kantor
               </Link>
             )}
             <span className="hidden min-w-0 truncate text-label font-medium text-teks md:block">{d.nama}</span>

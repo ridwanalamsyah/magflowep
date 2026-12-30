@@ -4,6 +4,7 @@ import id.magflow.fieldops.data.CuacaJam
 import id.magflow.fieldops.data.KolomUji
 import id.magflow.fieldops.data.MasukanUji
 import id.magflow.fieldops.data.PrakiraanCuaca
+import id.magflow.fieldops.data.Site
 import id.magflow.fieldops.ui.layar.BUTIR_APD
 import id.magflow.fieldops.ui.layar.BUTIR_PADAM
 import id.magflow.fieldops.ui.layar.kodeDariQr
@@ -32,6 +33,18 @@ class AturanTest {
         val p = KolomUji("p", "Polaritas", jenis = "pilihan", pilihan = listOf("Benar", "Terbalik"))
         assertTrue(nilaiKolom(p, "Benar").lulus)
         assertFalse(nilaiKolom(p, "Terbalik").lulus)
+    }
+
+    @Test fun absenMemilihProyekDariLokasi() {
+        val a = Site("A", "Site A", lat = -6.2, lng = 106.8, radiusM = 200)
+        val b = Site("B", "Site B", lat = -6.9, lng = 107.6, radiusM = 150)
+        val semua = listOf(a, b)
+        assertEquals("B", Lokasi.pilihSite(-6.9005, 107.6, a, semua, masuk = true).id)
+        assertEquals("A", Lokasi.pilihSite(-6.2005, 106.8, a, semua, masuk = true).id)
+        // Di luar semua area: masuk memakai yang terdekat, pulang tetap di tempat masuknya.
+        assertEquals("B", Lokasi.pilihSite(-6.95, 107.7, a, semua, masuk = true).id)
+        assertEquals("A", Lokasi.pilihSite(-6.95, 107.7, a, semua, masuk = false).id)
+        assertEquals("A", Lokasi.pilihSite(-6.95, 107.7, a, emptyList(), masuk = true).id)
     }
 
     @Test fun jarakHaversine() {

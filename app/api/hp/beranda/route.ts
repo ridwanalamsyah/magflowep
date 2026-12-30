@@ -23,41 +23,53 @@ export const GET = tangani(async (req: Request) => {
   const saya = pegawai.id;
 
   // Penugasan aktif → site hari ini
-  const { data: tugas } = await sb
-    .from("assignments")
-    .select("site_id, shift, tanggal_mulai, tanggal_selesai, sites(id, nama, lat, lng, radius_m, zona_waktu, jam_masuk, jam_pulang, project_id, projects(id, kode, nama, klien))")
-    .eq("employee_id", saya)
-    .order("tanggal_mulai", { ascending: false });
+  const [{ data: tugas }, { data: absenTerakhir }] = await Promise.all([
+    sb
+      .from("assignments")
+      .select("site_id, shift, tanggal_mulai, tanggal_selesai, sites(id, nama, lat, lng, radius_m, zona_waktu, jam_masuk, jam_pulang, project_id, projects(id, kode, nama, klien))")
+      .eq("employee_id", saya)
+      .order("tanggal_mulai", { ascending: false }),
+    sb.from("attendance").select("site_id, waktu_server").eq("employee_id", saya).gte("waktu_server", new Date(Date.now() - 86_400_000).toISOString()).order("waktu_server", { ascending: false }).limit(4),
+  ]);
 
   const hariIniJkt = tanggalLokal("Asia/Jakarta");
   const tugasAktif = (tugas ?? []).filter(
     (t) => String(t.tanggal_mulai) <= hariIniJkt && (!t.tanggal_selesai || String(t.tanggal_selesai) >= hariIniJkt),
   );
-  const t0 = tugasAktif[0] as Baris | undefined;
+  // Setelah absen, beranda mengikuti tempat absen hari ini. Sebelum absen, penugasan yang paling baru mulai.
+  const zonaTugas = (t: Baris) => ((t.sites as Baris | null)?.zona_waktu as string) ?? "Asia/Jakarta";
+  const tempatAbsen = (absenTerakhir ?? [])
+    .map((a) => (tugasAktif as Baris[]).find((t) => t.site_id === a.site_id && tanggalLokal(zonaTugas(t), new Date(String(a.waktu_server))) === tanggalLokal(zonaTugas(t))))
+    .find(Boolean);
+  const t0 = tempatAbsen ?? (tugasAktif[0] as Baris | undefined);
   const st = (t0?.sites ?? null) as Baris | null;
-  const pr = (st?.projects ?? null) as Baris | null;
   const zona = (st?.zona_waktu as string) ?? "Asia/Jakarta";
   const hariIni = tanggalLokal(zona);
   const awalHari = new Date(`${hariIni}T00:00:00${zona === "Asia/Jayapura" ? "+09:00" : zona === "Asia/Makassar" ? "+08:00" : "+07:00"}`);
   const awalBulan = new Date(`${hariIni.slice(0, 8)}01T00:00:00+07:00`);
 
-  const site = st
-    ? {
-        id: st.id as string,
-        nama: st.nama as string,
-        projectId: (pr?.id as string) ?? null,
-        projectKode: (pr?.kode as string) ?? null,
-        projectNama: (pr?.nama as string) ?? null,
-        klien: (pr?.klien as string) ?? null,
-        lat: Number(st.lat),
-        lng: Number(st.lng),
-        radiusM: Number(st.radius_m),
-        zonaWaktu: zona,
-        jamMasuk: String(st.jam_masuk ?? "07:30").slice(0, 5),
-        jamPulang: String(st.jam_pulang ?? "16:30").slice(0, 5),
-        shift: String(t0?.shift ?? "pagi"),
-      }
-    : null;
+  const bentukSite = (t: Baris) => {
+    const x = t.sites as Baris;
+    const p = (x.projects ?? null) as Baris | null;
+    return {
+      id: x.id as string,
+      nama: x.nama as string,
+      projectId: (p?.id as string) ?? null,
+      projectKode: (p?.kode as string) ?? null,
+      projectNama: (p?.nama as string) ?? null,
+      klien: (p?.klien as string) ?? null,
+      lat: Number(x.lat),
+      lng: Number(x.lng),
+      radiusM: Number(x.radius_m),
+      zonaWaktu: zonaTugas(t),
+      jamMasuk: String(x.jam_masuk ?? "07:30").slice(0, 5),
+      jamPulang: String(x.jam_pulang ?? "16:30").slice(0, 5),
+      shift: String(t.shift ?? "pagi"),
+    };
+  };
+  const site = t0 && st ? bentukSite(t0) : null;
+  // Semua tempat tugas hari ini; aplikasi memilih yang sesuai lokasi saat absen.
+  const siteTugas = (tugasAktif as Baris[]).filter((t) => t.sites).map(bentukSite);
 
   const siteId = site?.id ?? "00000000-0000-0000-0000-000000000000";
   const projectId = site?.projectId ?? "00000000-0000-0000-0000-000000000000";
@@ -105,7 +117,8 @@ export const GET = tangani(async (req: Request) => {
     site ? sb.from("work_permits").select("id, nomor, jenis, pemasang_id, mulai, status").eq("site_id", siteId).eq("status", "aktif") : Promise.resolve({ data: [] }),
     sb.from("certificates").select("jenis, nomor, berlaku_sampai").eq("employee_id", saya).order("berlaku_sampai"),
     sb.from("face_templates").select("sudut, embedding").eq("employee_id", saya),
-    site ? sb.from("fit_to_work_checks").select("id").eq("employee_id", saya).eq("site_id", siteId).eq("tanggal", hariIni).maybeSingle() : Promise.resolve({ data: null }),
+    // Kondisi badan diisi sekali sehari, di site mana pun ia mengisinya.
+    sb.from("fit_to_work_checks").select("id").eq("employee_id", saya).eq("tanggal", hariIni).limit(1),
     site ? sb.from("toolbox_meetings").select("id, topik").eq("site_id", siteId).eq("tanggal", hariIni).maybeSingle() : Promise.resolve({ data: null }),
     sb.from("payroll_periods").select("id, bulan, status").eq("status", "dikunci").order("bulan", { ascending: false }).limit(6),
     site ? admin.from("assignments").select("employee_id, employees(id, nama, jabatan)").eq("site_id", siteId).lte("tanggal_mulai", hariIni).or(`tanggal_selesai.is.null,tanggal_selesai.gte.${hariIni}`) : Promise.resolve({ data: [] }),
@@ -231,6 +244,7 @@ export const GET = tangani(async (req: Request) => {
       wajah: ((wajah.data ?? []) as Baris[]).map((w) => ({ sudut: w.sudut as string, embedding: (w.embedding as number[]) ?? [] })),
     },
     site,
+    siteTugas,
     cuaca,
     salat: site ? hitungWaktuSalat(hariIni, site.lat, site.lng, zona) : null,
     tim,
@@ -239,7 +253,7 @@ export const GET = tangani(async (req: Request) => {
       statusMasuk: s(masukSaya?.status),
       pulang: s(pulangSaya?.waktu_server),
     },
-    fitToWorkHariIni: Boolean(ftw.data),
+    fitToWorkHariIni: Boolean(ftw.data?.length),
     tbmHariIni: tbm.data ? { id: (tbm.data as Baris).id, topik: (tbm.data as Baris).topik } : null,
     laporanHariIni: laporanHariIni
       ? { id: laporanHariIni.id, status: laporanHariIni.status, alasan: laporanHariIni.alasan }
@@ -287,7 +301,8 @@ export const GET = tangani(async (req: Request) => {
       id: w.id, nomor: w.nomor, jenis: w.jenis, pemasangId: w.pemasang_id,
       pemasangNama: namaPemasang.get(w.pemasang_id as string) ?? "Rekan kerja", mulai: w.mulai,
     })),
-    jadwal: ((tugas ?? []) as Baris[]).slice(0, 10).map((t) => {
+    // Semua proyek yang sedang dan akan dikerjakan, ditambah yang selesai sebulan terakhir.
+    jadwal: ((tugas ?? []) as Baris[]).filter((t) => !t.tanggal_selesai || String(t.tanggal_selesai) >= tanggalLokal("Asia/Jakarta", new Date(Date.now() - 31 * 86_400_000))).map((t) => {
       const si = t.sites as Baris | null;
       return {
         siteNama: si?.nama ?? "-",

@@ -21,6 +21,8 @@ data class Beranda(
     val waktuServer: String = "",
     val profil: Profil = Profil(),
     val site: Site? = null,
+    /** Semua tempat tugas hari ini. Absen memilih yang sesuai lokasi. */
+    val siteTugas: List<Site> = emptyList(),
     val cuaca: Cuaca? = null,
     val salat: Salat? = null,
     val tim: List<AnggotaTim> = emptyList(),

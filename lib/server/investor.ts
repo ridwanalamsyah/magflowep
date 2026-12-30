@@ -4,7 +4,7 @@ import { investorMasuk } from "@/lib/server/aksi-investor";
 import { KATEGORI_BIAYA, LABEL_KATEGORI, muatBiayaProyek } from "@/lib/server/biaya-proyek";
 import { susunJadwalKlien } from "@/lib/server/jadwal-klien";
 import { laporanTerakhir, rataProgres } from "@/lib/server/proyek";
-import { bacaKonteks, GalatApi, punyaPeranGlobal, type Konteks } from "@/lib/server/konteks";
+import { bacaKonteks, GalatApi, PERAN_KANTOR, punyaPeranGlobal, type Konteks } from "@/lib/server/konteks";
 
 /**
  * Data satu investor untuk Portal Investor, halaman panel, dan PDF. Semua query memakai service role, jadi
@@ -80,6 +80,8 @@ export interface DataInvestor {
   nama: string;
   email: string;
   aktif: boolean;
+  /** Orang ini juga karyawan, dengan akun yang sama. */
+  pekerja: boolean;
   perjanjian: { nomor: string; tanggal: string; skema: SkemaBagi; persen: number | null; periode: PeriodeBagi; ketentuan: string | null; berkas: boolean };
   sampai: string;
   totalSetoran: number;
@@ -220,8 +222,8 @@ export async function muatInvestor(ctx: Konteks, investorId: string, o: { sampai
   ]);
   if (!i) throw new GalatApi(404, "Investor tidak ditemukan.", "tidak_ada");
   const [{ data: e }, { data: notif }] = await Promise.all([
-    db.from("employees").select("nama, email, aktif").eq("id", i.employee_id as string).single(),
-    db.from("notifications").select("id, judul, isi, tautan, dibaca, created_at").eq("employee_id", i.employee_id as string).order("created_at", { ascending: false }).limit(12),
+    db.from("employees").select("nama, email, aktif, jenis").eq("id", i.employee_id as string).single(),
+    db.from("notifications").select("id, judul, isi, tautan, dibaca, created_at").eq("employee_id", i.employee_id as string).order("created_at", { ascending: false }).limit(60), // batas-ok: kabar terbaru
   ]);
   const baris = (r: { data: unknown }) => ((r.data ?? []) as B[]);
   const namaProyek = new Map(baris(semuaProyek).map((p) => [p.id as string, p.nama as string]));
@@ -277,6 +279,7 @@ export async function muatInvestor(ctx: Konteks, investorId: string, o: { sampai
     nama: String(e?.nama ?? ""),
     email: String(e?.email ?? ""),
     aktif: Boolean(e?.aktif),
+    pekerja: e?.jenis === "internal",
     perjanjian: {
       nomor: i.nomor_perjanjian as string,
       tanggal: i.tanggal_perjanjian as string,
@@ -322,25 +325,29 @@ export async function muatInvestor(ctx: Konteks, investorId: string, o: { sampai
       .filter((k) => (k.investor_id ? k.investor_id === investorId : k.project_id ? posisi.has(k.project_id as string) : true))
       .slice(0, 20)
       .map((k) => ({ id: k.id as string, judul: k.judul as string, isi: k.isi as string, proyek: k.project_id ? tempat(k.project_id) : null, waktu: k.created_at as string })),
-    notif: ((notif ?? []) as B[]).map((x) => ({ id: x.id as string, judul: x.judul as string, isi: x.isi as string, tautan: s(x.tautan), dibaca: Boolean(x.dibaca), waktu: x.created_at as string })),
+    // Pekerja yang juga investor: kabar pekerjaannya tetap di aplikasi dan panel, tidak di portal ini.
+    notif: ((notif ?? []) as B[]).filter((x) => e?.jenis !== "internal" || String(x.tautan ?? "").startsWith("/investor")).slice(0, 12).map((x) => ({ id: x.id as string, judul: x.judul as string, isi: x.isi as string, tautan: s(x.tautan), dibaca: Boolean(x.dibaca), waktu: x.created_at as string })),
   };
 }
 
-/** Investor yang boleh dibuka: miliknya sendiri, atau pilihan finance dan direktur. */
-export async function investorDiizinkan(ctx: Konteks, diminta?: string | null): Promise<string> {
-  if (ctx.pegawai.jenis === "internal") {
-    if (!punyaPeranGlobal(ctx, ["finance", "direktur"])) throw new GalatApi(403, "Halaman ini hanya untuk bagian keuangan.", "tanpa_hak");
-    if (!diminta || !/^[0-9a-f-]{36}$/i.test(diminta)) throw new GalatApi(404, "Investor tidak ditemukan.", "tidak_ada");
-    return diminta;
+/**
+ * Investor yang boleh dibuka: miliknya sendiri, atau pilihan finance dan direktur (`kantor` = dilihat sebagai
+ * petugas kantor, bukan sebagai pemilik modalnya).
+ */
+export async function investorDiizinkan(ctx: Konteks, diminta?: string | null): Promise<{ id: string; kantor: boolean }> {
+  const internal = ctx.pegawai.jenis === "internal";
+  if (diminta && internal && punyaPeranGlobal(ctx, ["finance", "direktur"])) {
+    if (!/^[0-9a-f-]{36}$/i.test(diminta)) throw new GalatApi(404, "Investor tidak ditemukan.", "tidak_ada");
+    return { id: diminta, kantor: true };
   }
   const saya = await investorMasuk(ctx);
-  if (!saya) throw new GalatApi(403, "Akun ini bukan akun investor.", "bukan_investor");
+  if (!saya) throw internal ? new GalatApi(403, "Halaman ini hanya untuk investor dan bagian keuangan.", "tanpa_hak") : new GalatApi(403, "Akun ini bukan akun investor.", "bukan_investor");
   if (diminta && diminta !== saya) throw new GalatApi(404, "Data tidak ditemukan.", "tidak_ada");
-  return saya;
+  return { id: saya, kantor: false };
 }
 
-export async function muatPortalInvestor(diminta?: string): Promise<{ d: DataInvestor; internal: boolean }> {
+export async function muatPortalInvestor(diminta?: string): Promise<{ d: DataInvestor; internal: boolean; panel: boolean }> {
   const ctx = await bacaKonteks(new Request("http://portal.lokal/"));
-  const id = await investorDiizinkan(ctx, diminta);
-  return { d: await muatInvestor(ctx, id, { foto: true }), internal: ctx.pegawai.jenis === "internal" };
+  const { id, kantor } = await investorDiizinkan(ctx, diminta);
+  return { d: await muatInvestor(ctx, id, { foto: true }), internal: kantor, panel: ctx.pegawai.jenis === "internal" && ctx.peran.some((p) => PERAN_KANTOR.includes(p.role)) };
 }

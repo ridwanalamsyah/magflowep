@@ -30,13 +30,15 @@ export default async function HalamanTim({ searchParams }: { searchParams: Promi
   let qe = ctx.sb.from("employees").select("id, nik, nama, jabatan, no_hp, email, status_kontrak, kontrak_sampai, sisa_cuti, aktif, auth_user_id").eq("jenis", "internal").order("nama");
   if (!nonaktif) qe = qe.eq("aktif", true);
   if (q) qe = qe.or(`nama.ilike.%${q.replace(/[%,()]/g, "")}%,nik.ilike.%${q.replace(/[%,()]/g, "")}%,jabatan.ilike.%${q.replace(/[%,()]/g, "")}%`);
-  const [{ data: emp }, { data: sert }, { data: tugas }, { data: hadir }, { data: peran }] = await Promise.all([
+  const [{ data: emp }, { data: sert }, { data: tugas }, { data: hadir }, { data: peran }, { data: investor }] = await Promise.all([
     qe,
     ctx.sb.from("certificates").select("employee_id, jenis, berlaku_sampai").lte("berlaku_sampai", batas),
-    ctx.sb.from("assignments").select("employee_id, sites(nama)").is("tanggal_selesai", null),
+    ctx.sb.from("assignments").select("employee_id, sites(nama)").lte("tanggal_mulai", hariIni).or(`tanggal_selesai.is.null,tanggal_selesai.gte.${hariIni}`),
     ctx.sb.from("attendance").select("employee_id").eq("jenis", "masuk").gte("waktu_server", `${hariIni}T00:00:00+07:00`),
     hr ? ctx.sb.from("user_roles").select("employee_id, role") : Promise.resolve({ data: [] as { employee_id: string; role: string }[] }),
+    hr ? ctx.admin.from("investors").select("employee_id") : Promise.resolve({ data: [] as { employee_id: string }[] }),
   ]);
+  const investorSet = new Set((investor ?? []).map((i) => i.employee_id as string));
   const hadirSet = new Set((hadir ?? []).map((h) => h.employee_id));
   const daftar = emp ?? [];
 
@@ -76,6 +78,11 @@ export default async function HalamanTim({ searchParams }: { searchParams: Promi
                         {e.nama as string}
                       </Link>
                       <Sub>{[e.nik, e.jabatan, e.no_hp].filter(Boolean).join(" · ")}</Sub>
+                      {investorSet.has(e.id as string) && (
+                        <span className="mt-1 block">
+                          <Lencana nada="aksen">Pekerja dan investor</Lencana>
+                        </span>
+                      )}
                     </Sel>
                     <Sel>
                       {KONTRAK[e.status_kontrak as string] ?? "–"}

@@ -5,6 +5,7 @@ import { GantiSandi } from "@/components/web/ganti-sandi";
 import { PilihTema } from "@/components/kantor/tema";
 import { Bagian, Kepala } from "@/components/kantor/ui";
 import { LABEL_PERAN } from "@/lib/peran";
+import { investorMasuk } from "@/lib/server/aksi-investor";
 import { konteksKantor, punyaGlobal } from "@/lib/server/kantor";
 import { peranWajibDuaLangkah } from "@/lib/server/konteks";
 
@@ -12,7 +13,10 @@ export const dynamic = "force-dynamic";
 
 export default async function AkunSaya() {
   const ctx = await konteksKantor();
-  const { data: totp } = await ctx.admin.from("employee_totp").select("aktif, kode_cadangan").eq("employee_id", ctx.pegawai.id).maybeSingle();
+  const [{ data: totp }, investor] = await Promise.all([
+    ctx.admin.from("employee_totp").select("aktif, kode_cadangan").eq("employee_id", ctx.pegawai.id).maybeSingle(),
+    investorMasuk(ctx),
+  ]);
   const peran = [...new Set(ctx.peran.map((p) => LABEL_PERAN[p.role]))];
 
   return (
@@ -47,6 +51,13 @@ export default async function AkunSaya() {
             <p className="mt-4 text-label text-samar">Data diri diubah oleh HR atau direktur.</p>
           )}
         </Bagian>
+        {investor && (
+          <Bagian judul="Modal saya" keterangan="Penempatan modal, laporan, dan bagi hasil Anda. Terpisah dari gaji.">
+            <Link prefetch={false} href="/investor" className="tombol tombol-kedua !min-h-9 !px-3.5 text-label">
+              Buka Portal Investor
+            </Link>
+          </Bagian>
+        )}
         <Bagian judul="Tampilan" keterangan="Berlaku di perangkat ini saja. Situs dan portal tidak ikut berubah.">
           <PilihTema />
         </Bagian>

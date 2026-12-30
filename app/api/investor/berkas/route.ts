@@ -10,7 +10,7 @@ const TABEL = { setoran: ["investor_deposits", ["disetujui"]], bagi: ["investor_
 export const GET = tangani(async (req: Request) => {
   const ctx = await bacaKonteks(req);
   const q = new URL(req.url).searchParams;
-  const investor = await investorDiizinkan(ctx, q.get("investor"));
+  const { id: investor, kantor } = await investorDiizinkan(ctx, q.get("investor"));
   const jenis = q.get("jenis") ?? "";
   let path: string | null = null;
   if (jenis === "perjanjian") {
@@ -19,7 +19,7 @@ export const GET = tangani(async (req: Request) => {
   } else if (jenis === "setoran" || jenis === "bagi") {
     const [tabel, status] = TABEL[jenis];
     let b = ctx.admin.from(tabel).select("bukti_url").eq("id", q.get("id") ?? "").eq("investor_id", investor);
-    if (ctx.pegawai.jenis !== "internal") b = b.in("status", [...status]);
+    if (!kantor) b = b.in("status", [...status]);
     path = ((await b.maybeSingle()).data?.bukti_url as string) ?? null;
   }
   if (!path) throw new GalatApi(404, "Berkas tidak ditemukan.", "tidak_ada");

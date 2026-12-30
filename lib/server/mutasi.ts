@@ -16,7 +16,8 @@ import { jalankanBuku, SKEMA_BUKU, type AksiBuku } from "@/lib/server/aksi-buku"
 import { hariIniWib, wajibBulanTerbuka } from "@/lib/server/buku";
 import { OPSI_TAGIHAN_VENDOR } from "@/lib/akun";
 import { dipungutPembeli } from "@/lib/buku";
-import { formatRupiah } from "@/lib/format";
+import { formatRupiah, formatTanggalPendek } from "@/lib/format";
+import { bertumpuk, keadaanTugas, type Rentang } from "@/lib/penugasan";
 import { hargaInvoice, nilaiPotong, PPH_KLIEN, pphKlienSah } from "@/lib/pajak-masa";
 import { jagaAkunInvestor, jalankanInvestor, SKEMA_INVESTOR, type AksiInvestor } from "@/lib/server/aksi-investor";
 import {
@@ -210,7 +211,8 @@ export const SKEMA = {
   }),
   dokumen_hapus: z.object({ id: uuid }),
   alat_ubah: z.object({ id: uuid, kodeAset: z.string().trim().min(2).max(40), nama: teks(160), lokasi: teks(160) }),
-  penugasan_tambah: z.object({ employeeId: uuid, siteId: uuid, mulai: zTanggal }),
+  penugasan_tambah: z.object({ employeeId: uuid, siteId: uuid, mulai: zTanggal, selesai: zTanggal.optional().nullable() }),
+  penugasan_ubah: z.object({ id: uuid, mulai: zTanggal, selesai: zTanggal.optional().nullable() }),
   penugasan_akhiri: z.object({ id: uuid }),
   proyek_buat: z.object({
     kode: z.string().trim().min(3).max(40),
@@ -948,7 +950,7 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
       if (butuhProyek && !d.projectId) throw new GalatApi(422, "Pilih proyek untuk peran ini.", "isian_tidak_lengkap");
       const e = await ambil(ctx, "employees", d.employeeId, "id, jenis, nama");
       const { data: inv } = await ctx.admin.from("investors").select("id").eq("employee_id", d.employeeId).maybeSingle();
-      if (inv) throw new GalatApi(422, "Akun investor tidak ditautkan ke proyek sebagai klien. Atur modalnya di Keuangan, Investor.", "peran_tidak_cocok");
+      if (inv && e.jenis === "klien") throw new GalatApi(422, "Akun investor tidak ditautkan ke proyek sebagai klien. Atur modalnya di Keuangan, Investor.", "peran_tidak_cocok");
       if ((d.role === "klien") !== (e.jenis === "klien")) {
         throw new GalatApi(422, d.role === "klien" ? "Peran klien hanya untuk akun klien." : "Akun klien hanya dapat diberi peran klien.", "peran_tidak_cocok");
       }
@@ -1070,10 +1072,11 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
       wajibPeran(ctx, ["hr", "direktur"]);
       const d = data as D<"karyawan_ubah">;
       const lama = await ambil(ctx, "employees", d.id, "id, jenis, email, no_hp, auth_user_id, sisa_cuti, rekening");
-      await jagaAkunInvestor(ctx, d.id);
       if (d.sisaCuti !== undefined && d.sisaCuti !== Number(lama.sisa_cuti ?? 0)) bukanUntukDiriSendiri(ctx, d.id, "Sisa cuti");
       const hp = d.noHp.startsWith("+") ? d.noHp : d.noHp.startsWith("0") ? `+62${d.noHp.slice(1)}` : `+${d.noHp}`;
       const email = d.email?.toLowerCase() || null;
+      // Data kerja diurus HR; email dan nomor HP dipakai masuk ke Portal Investor, jadi hanya direktur.
+      if (lama.jenis === "klien" || email !== (lama.email ?? null) || hp !== lama.no_hp) await jagaAkunInvestor(ctx, d.id);
       if (email !== (lama.email ?? null) || hp !== lama.no_hp) await jagaAkunDirektur(ctx, d.id);
       if (lama.jenis === "klien" && !email) throw new GalatApi(422, "Akun klien wajib memakai email.", "isian_tidak_lengkap");
       if (d.kontrakSampai && d.statusKontrak === "tetap") throw new GalatApi(422, "Karyawan tetap tidak memakai tanggal akhir kontrak.", "data_tidak_valid");
@@ -1265,34 +1268,49 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
       const d = data as D<"penugasan_tambah">;
       const st = await ambil(ctx, "sites", d.siteId, "id, project_id, nama");
       wajibPeran(ctx, ["pm", "hr", "direktur"], st.project_id as string);
-      const { data: ada } = await ctx.admin
-        .from("assignments")
-        .select("id")
-        .eq("employee_id", d.employeeId)
-        .eq("site_id", d.siteId)
-        .is("tanggal_selesai", null)
-        .maybeSingle();
-      if (ada) throw new GalatApi(409, "Karyawan ini sudah ditugaskan di site tersebut.", "duplikat");
+      const rentang = { mulai: d.mulai, selesai: d.selesai || null };
+      await periksaJadwalTugas(ctx, d.employeeId, d.siteId, rentang);
       const { data: a, error } = await ctx.admin
         .from("assignments")
-        .insert({ employee_id: d.employeeId, site_id: d.siteId, tanggal_mulai: d.mulai })
+        .insert({ employee_id: d.employeeId, site_id: d.siteId, tanggal_mulai: rentang.mulai, tanggal_selesai: rentang.selesai })
         .select("id")
         .single();
       if (error || !a) galatDb(error, "Penugasan gagal disimpan.");
-      await kabari(ctx, [d.employeeId], "tugas", "Penugasan baru", `Anda ditugaskan di ${st.nama} mulai ${d.mulai}.`);
+      await catatAudit(ctx, "PENUGASAN_TAMBAH", "assignments", { id: a.id, ...d });
+      await kabari(ctx, [d.employeeId], "tugas", "Penugasan baru", `Anda ditugaskan di ${st.nama} ${kalimatRentang(rentang)}.`);
       return { id: a.id };
+    }
+
+    case "penugasan_ubah": {
+      const d = data as D<"penugasan_ubah">;
+      const a = await ambil(ctx, "assignments", d.id, "id, employee_id, site_id, tanggal_mulai, tanggal_selesai, sites(project_id, nama)");
+      const st = a.sites as { project_id?: string; nama?: string } | null;
+      wajibPeran(ctx, ["pm", "hr", "direktur"], st?.project_id);
+      const rentang = { mulai: d.mulai, selesai: d.selesai || null };
+      await periksaJadwalTugas(ctx, a.employee_id as string, a.site_id as string, rentang, d.id);
+      const { error } = await ctx.admin.from("assignments").update({ tanggal_mulai: rentang.mulai, tanggal_selesai: rentang.selesai }).eq("id", d.id);
+      if (error) galatDb(error, "Jadwal penugasan gagal disimpan.");
+      await catatAudit(ctx, "PENUGASAN_UBAH", "assignments", { ...d, sebelum: { mulai: a.tanggal_mulai, selesai: a.tanggal_selesai } });
+      await kabari(ctx, [a.employee_id as string], "tugas", "Jadwal tugas berubah", `Tugas Anda di ${st?.nama ?? "site"} sekarang ${kalimatRentang(rentang)}.`);
+      return { id: d.id };
     }
 
     case "penugasan_akhiri": {
       const d = data as D<"penugasan_akhiri">;
-      const a = await ambil(ctx, "assignments", d.id, "id, site_id, sites(project_id)");
-      const pid = (a.sites as { project_id?: string } | null)?.project_id;
-      wajibPeran(ctx, ["pm", "hr", "direktur"], pid);
-      const { error } = await ctx.admin
-        .from("assignments")
-        .update({ tanggal_selesai: new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10) })
-        .eq("id", d.id);
+      const a = await ambil(ctx, "assignments", d.id, "id, employee_id, site_id, tanggal_mulai, tanggal_selesai, sites(project_id, nama)");
+      const st = a.sites as { project_id?: string; nama?: string } | null;
+      wajibPeran(ctx, ["pm", "hr", "direktur"], st?.project_id);
+      const hari = hariIniWib();
+      const keadaan = keadaanTugas({ mulai: String(a.tanggal_mulai), selesai: (a.tanggal_selesai as string | null) ?? null }, hari);
+      if (keadaan === "selesai") throw new GalatApi(409, "Penugasan ini sudah selesai.", "sudah_selesai");
+      // Yang belum mulai dibatalkan; yang sedang berjalan selesai hari ini dan tetap tersimpan sebagai riwayat.
+      const { error } =
+        keadaan === "mendatang"
+          ? await ctx.admin.from("assignments").delete().eq("id", d.id)
+          : await ctx.admin.from("assignments").update({ tanggal_selesai: hari }).eq("id", d.id);
       if (error) galatDb(error, "Penugasan gagal diakhiri.");
+      await catatAudit(ctx, keadaan === "mendatang" ? "PENUGASAN_BATAL" : "PENUGASAN_AKHIRI", "assignments", a);
+      if (keadaan === "mendatang") await kabari(ctx, [a.employee_id as string], "tugas", "Penugasan dibatalkan", `Tugas di ${st?.nama ?? "site"} yang mulai ${formatTanggalPendek(String(a.tanggal_mulai))} dibatalkan.`);
       return { id: d.id };
     }
 
@@ -1955,6 +1973,19 @@ async function ubahBila(ctx: Konteks, tabel: string, id: string, statusLama: str
 }
 
 /** Uang milik sendiri diatur orang lain; direktur dikecualikan karena tidak ada atasan yang bisa mencatatnya. */
+const kalimatRentang = (r: Rentang) => (r.selesai ? `${formatTanggalPendek(r.mulai)} sampai ${formatTanggalPendek(r.selesai)}` : `mulai ${formatTanggalPendek(r.mulai)}`);
+
+/** Satu orang tidak bisa punya dua jadwal yang bertumpuk di site yang sama. Beberapa site sekaligus boleh. */
+async function periksaJadwalTugas(ctx: Konteks, employeeId: string, siteId: string, r: Rentang, kecuali?: string) {
+  if (r.selesai && r.selesai < r.mulai) throw new GalatApi(422, "Tanggal selesai mendahului tanggal mulai.", "data_tidak_valid");
+  const { data } = await ctx.admin.from("assignments").select("id, tanggal_mulai, tanggal_selesai").eq("employee_id", employeeId).eq("site_id", siteId);
+  const bentrok = (data ?? []).find((x) => x.id !== kecuali && bertumpuk(r, { mulai: x.tanggal_mulai as string, selesai: (x.tanggal_selesai as string | null) ?? null }));
+  if (bentrok) {
+    const ada = { mulai: bentrok.tanggal_mulai as string, selesai: (bentrok.tanggal_selesai as string | null) ?? null };
+    throw new GalatApi(409, `Orang ini sudah ditugaskan di site tersebut ${kalimatRentang(ada)}. Ubah tanggalnya di daftar tim.`, "duplikat");
+  }
+}
+
 function bukanUntukDiriSendiri(ctx: Konteks, employeeId: string, hal: string) {
   if (employeeId === ctx.pegawai.id && !punyaPeran(ctx, ["direktur"])) throw new GalatApi(403, `${hal} Anda sendiri diatur orang lain.`, "tanpa_hak");
 }

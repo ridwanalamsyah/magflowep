@@ -6,6 +6,7 @@ import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
 import { Bagian, Kepala, Kosong, Lencana, Sel, Sub, Tab, Tabel, TanpaAkses } from "@/components/kantor/ui";
 import { ProgresMiring } from "@/components/ui-moments";
 import { formatRupiah, formatRupiahRingkas, formatTanggalPendek, statusTagihan, rapikanTanggal } from "@/lib/format";
+import { kalimatTugas, keadaanTugas } from "@/lib/penugasan";
 import { terbukaDanTerbaru } from "@/lib/server/daftar";
 import { persenSerapan, tingkatAnggaran } from "@/lib/anggaran";
 import { muatAnggaran } from "@/lib/server/anggaran";
@@ -276,7 +277,7 @@ async function Ringkasan({
 async function Tim({ ctx, id, sites, siteIds, emp, kelola }: { ctx: Ctx; id: string; sites: R[]; siteIds: string[]; emp: R[]; kelola: boolean }) {
   const hariIni = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
   const [{ data: tugas }, { data: hadir }] = await Promise.all([
-    ctx.sb.from("assignments").select("id, employee_id, site_id, tanggal_mulai, shift").in("site_id", siteIds).is("tanggal_selesai", null).order("tanggal_mulai"),
+    ctx.sb.from("assignments").select("id, employee_id, site_id, tanggal_mulai, tanggal_selesai, shift").in("site_id", siteIds).or(`tanggal_selesai.is.null,tanggal_selesai.gte.${hariIni}`).order("tanggal_mulai"),
     ctx.sb.from("attendance").select("employee_id, site_id, jenis, waktu_server").in("site_id", siteIds).gte("waktu_server", `${hariIni}T00:00:00+07:00`),
   ]);
   const empMap = new Map(emp.map((e) => [e.id as string, e]));
@@ -303,18 +304,36 @@ async function Tim({ ctx, id, sites, siteIds, emp, kelola }: { ctx: Ctx; id: str
                 {tim.map((t) => {
                   const e = empMap.get(t.employee_id as string);
                   const h = hadirSet.has(`${t.employee_id}|${t.site_id}`);
+                  const rentang = { mulai: t.tanggal_mulai as string, selesai: (t.tanggal_selesai as string | null) ?? null };
+                  const nanti = keadaanTugas(rentang, hariIni) === "mendatang";
                   return (
                     <li key={t.id as string} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                       <div>
                         <p className="text-label font-medium text-teks">{(e?.nama as string) ?? "Karyawan"}</p>
                         <p className="text-[12px] text-samar">
-                          {(e?.jabatan as string) ?? ""} · sejak {formatTanggalPendek(t.tanggal_mulai as string)}
+                          {e?.jabatan ? `${e.jabatan} · ` : ""}
+                          {kalimatTugas(rentang, hariIni)}
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
-                        <Lencana nada={h ? "baik" : "netral"}>{h ? "Hadir hari ini" : "Belum absen"}</Lencana>
-                        {kelola && <TombolAksi aksi="penugasan_akhiri" payload={{ id: t.id }} label="Akhiri tugas" />}
+                        <Lencana nada={h ? "baik" : nanti ? "aksen" : "netral"}>{h ? "Hadir hari ini" : nanti ? "Belum mulai" : "Belum absen"}</Lencana>
+                        {kelola && rentang.selesai !== hariIni && <TombolAksi aksi="penugasan_akhiri" payload={{ id: t.id }} label={nanti ? "Batalkan" : "Akhiri hari ini"} />}
                       </div>
+                      {kelola && (
+                        <div className="w-full">
+                          <FormAksi
+                            aksi="penugasan_ubah"
+                            tetap={{ id: t.id }}
+                            bisaTutup="Ubah tanggal"
+                            tombol="Simpan tanggal"
+                            berhasil="Jadwal tersimpan, karyawan menerima kabar di aplikasi"
+                            isian={[
+                              { nama: "mulai", label: "Mulai", tipe: "tanggal", wajib: true, bawaan: rentang.mulai },
+                              { nama: "selesai", label: "Selesai", tipe: "tanggal", bawaan: rentang.selesai ?? undefined, petunjuk: "Kosongkan bila belum tahu." },
+                            ]}
+                          />
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -358,7 +377,7 @@ async function Tim({ ctx, id, sites, siteIds, emp, kelola }: { ctx: Ctx; id: str
         );
       })}
       {kelola && sites.length > 0 && (
-        <Bagian judul="Tugaskan karyawan">
+        <Bagian judul="Tugaskan karyawan" keterangan="Orang yang sama boleh ditugaskan di beberapa proyek. Saat absen, aplikasi mengenali proyeknya dari lokasi. Kalau nanti kembali ke sini, tambahkan lagi dengan tanggal berikutnya.">
           <FormAksi
             aksi="penugasan_tambah"
             tombol="Tugaskan"
@@ -366,7 +385,8 @@ async function Tim({ ctx, id, sites, siteIds, emp, kelola }: { ctx: Ctx; id: str
             isian={[
               { nama: "employeeId", label: "Karyawan", tipe: "pilih", wajib: true, opsi: internal.map((e) => ({ nilai: e.id as string, label: `${e.nama}${e.jabatan ? ` · ${e.jabatan}` : ""}` })) },
               { nama: "siteId", label: "Site", tipe: "pilih", wajib: true, opsi: sites.map((s) => ({ nilai: s.id as string, label: s.nama as string })) },
-              { nama: "mulai", label: "Mulai", tipe: "tanggal", wajib: true, bawaan: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date()) },
+              { nama: "mulai", label: "Mulai", tipe: "tanggal", wajib: true, bawaan: hariIni },
+              { nama: "selesai", label: "Selesai", tipe: "tanggal", petunjuk: "Kosongkan bila belum tahu." },
             ]}
           />
         </Bagian>
