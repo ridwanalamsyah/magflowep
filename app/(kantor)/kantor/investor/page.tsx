@@ -2,7 +2,7 @@ import Link from "next/link";
 import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
 import { Angka, Bagian, Kepala, Kosong, Lencana, Sel, Sub, Tab, Tabel, TanpaAkses } from "@/components/kantor/ui";
 import { formatRupiah, formatRupiahRingkas, formatTanggalPendek } from "@/lib/format";
-import { kalimatBagiHasil, LABEL_KELOMPOK_UMUM, posisiModal, UMUM, type PeriodeBagi, type SkemaBagi } from "@/lib/investor";
+import { kalimatBagiHasil, LABEL_KELOMPOK_UMUM, posisiModal, UMUM, type PeriodeBagi, skemaDari } from "@/lib/investor";
 import { terbukaDanTerbaru } from "@/lib/server/daftar";
 import { konteksKantor, punyaGlobal } from "@/lib/server/kantor";
 import { hariIniWib } from "@/lib/server/investor";
@@ -42,7 +42,7 @@ export default async function Investor({ searchParams }: { searchParams: Promise
       email: e?.email ?? "",
       aktif: Boolean(e?.aktif),
       punyaSandi: Boolean(e?.auth_user_id),
-      ketentuan: kalimatBagiHasil({ skema: i.skema as SkemaBagi, persen: i.persen === null ? null : n(i.persen), periode: i.periode as PeriodeBagi }),
+      ketentuan: kalimatBagiHasil({ skema: skemaDari(i), persen: i.persen === null ? null : n(i.persen), periode: i.periode as PeriodeBagi }),
       modal: milik(dep, "disetujui").reduce((a, x) => a + n(x.nominal), 0),
       posisi: posisiModal(
         milik(alo, "disetujui").map((x) => ({ project_id: x.project_id as string | null, nominal: n(x.nominal) })),

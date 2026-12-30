@@ -165,7 +165,7 @@ function Isi({ d, internal, pilih }: { d: DataInvestor; internal: boolean; pilih
               <div>
                 <dt className="text-teks-2">Perkiraan bagi hasil Anda</dt>
                 <dd className="mt-1 text-[22px] leading-tight font-semibold text-teks tabular-nums">{d.perkiraan ?? d.terkumpul ? formatRupiahRingkas((d.perkiraan ?? d.terkumpul)!) : "–"}</dd>
-                <dd className="mt-0.5 text-samar">bukan jaminan</dd>
+                <dd className="mt-0.5 text-samar">{d.paling !== null ? `paling banyak ${formatRupiahRingkas(d.paling)}, bukan jaminan` : "bukan jaminan"}</dd>
               </div>
               <div>
                 <dt className="text-teks-2">Bagi hasil diterima</dt>
@@ -324,7 +324,7 @@ function Isi({ d, internal, pilih }: { d: DataInvestor; internal: boolean; pilih
 
       <div id="proyek" data-kel="proyek" className="scroll-mt-24 space-y-5">
         {d.proyek.length > 1 && <Saring label="Pilih proyek" aktif={pilih?.id ?? ""} item={d.proyek.map((p) => ({ id: p.id, label: p.nama, href: tautan(p.id) }))} />}
-        {pilih ? <Proyek p={pilih} persen={d.perjanjian.skema === "laba_proyek" ? d.perjanjian.persen : null} /> : (
+        {pilih ? <Proyek p={pilih} persen={["laba_proyek", "maks_modal"].includes(d.perjanjian.skema) ? d.perjanjian.persen : null} /> : (
           <section className="kartu p-6">
             <Kosong>Modal Anda belum ditempatkan di proyek tertentu.</Kosong>
           </section>
@@ -569,7 +569,7 @@ function Proyek({ p, persen }: { p: ProyekInvestor; persen: number | null }) {
       </section>
 
       {p.bagi && (
-        <Bagian kel="proyek" judul="Untung proyek dan pembagiannya" keterangan="Berapa untuk Magflow, untuk Anda, dan untuk pekerja.">
+        <Bagian kel="proyek" judul="Untung proyek dan pembagiannya" keterangan={p.bagi.d.baris.some((b) => b.pihak === "pekerja") ? "Berapa untuk Magflow, untuk Anda, dan untuk pekerja." : "Berapa untuk Magflow dan untuk Anda."}>
           <div className="mb-7 space-y-5">
             <AngkaLaba kontrak={p.bagi.kontrak} modalDiisi={p.bagi.modalDiisi} modal={p.bagi.d.kebutuhan} labaRencana={p.bagi.d.labaRencana} laba={p.bagi.d.laba} selesai={p.bagi.selesai} />
             <SebabLaba labaRencana={p.bagi.d.labaRencana} laba={p.bagi.d.laba} biaya={p.bagi.biaya} />

@@ -1,6 +1,6 @@
 /** Aturan hitung Portal Investor. Murni, tanpa database, supaya bisa diuji sendiri. */
 
-export type SkemaBagi = "laba_proyek" | "tetap_tahunan" | "lainnya";
+export type SkemaBagi = "laba_proyek" | "maks_modal" | "tetap_tahunan" | "lainnya";
 export type PeriodeBagi = "bulanan" | "triwulan" | "semester" | "tahunan" | "akhir_proyek";
 
 export const LABEL_PERIODE: Record<PeriodeBagi, string> = {
@@ -19,11 +19,15 @@ export const LABEL_KELOMPOK_UMUM: Record<string, string> = {
   lainnya: "Lainnya",
 };
 
+/** Di database, "paling banyak persen dari modal" disimpan sebagai laba_proyek dengan persen_dari = modal. */
+export const skemaDari = (i: Record<string, unknown>): SkemaBagi => (i.skema === "laba_proyek" && i.persen_dari === "modal" ? "maks_modal" : (i.skema as SkemaBagi));
+
 export const persenTeks = (p: number) => `${p.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
 
 export function kalimatBagiHasil(i: { skema: SkemaBagi; persen: number | null; periode: PeriodeBagi }): string {
   const kapan = `dibayar ${LABEL_PERIODE[i.periode]}`;
   if (i.skema === "laba_proyek") return `${persenTeks(i.persen ?? 0)} dari laba proyek yang didanai, ${kapan}`;
+  if (i.skema === "maks_modal") return `Paling banyak ${persenTeks(i.persen ?? 0)} dari modal yang disetor, ${kapan}`;
   if (i.skema === "tetap_tahunan") return `${persenTeks(i.persen ?? 0)} per tahun dari modal, ${kapan}`;
   return `Mengikuti ketentuan di perjanjian, ${kapan}`;
 }
@@ -80,6 +84,16 @@ export function hasilTetap(setoran: { tanggal: string; nominal: number }[], pers
 /** Bagian investor dari laba; rugi tidak menjadi tagihan ke investor. */
 export const bagianLaba = (laba: number | null, persen: number): number | null => (laba === null ? null : Math.max(0, Math.round((laba * persen) / 100)));
 
+/**
+ * Bagian investor yang dibatasi persen dari modalnya. Biaya yang naik dari rencana mengurangi bagian ini
+ * sebesar porsi modalnya, dan hasilnya tidak pernah melebihi laba proyek.
+ */
+export function bagianMaksModal(o: { laba: number | null; labaRencana: number | null; modal: number; persen: number; porsi: number }): number | null {
+  if (o.laba === null) return null;
+  const naik = o.labaRencana === null ? 0 : Math.max(0, o.labaRencana - o.laba);
+  return Math.max(0, Math.min(o.laba, Math.round((o.modal * o.persen) / 100 - naik * Math.min(1, o.porsi))));
+}
+
 export interface PendanaProyek {
   id: string;
   nama: string;
@@ -98,6 +112,8 @@ export interface BarisBagi {
   modal: number | null;
   persenModal: number | null;
   persenLaba: number | null;
+  /** Menggantikan persen laba di tabel bila bagiannya bukan persen dari laba. */
+  bagian?: string;
   labaRencana: number | null;
   laba: number | null;
   ket?: string;
@@ -126,6 +142,23 @@ export function susunBagiProyek(o: { kebutuhan: number; labaRencana?: number | n
   const baris: BarisBagi[] = [];
   let pekerja = 0;
   for (const x of o.pendana) {
+    if (x.skema === "maks_modal" && x.persen !== null) {
+      const hitung = (l: number | null) => bagianMaksModal({ laba: l, labaRencana, modal: x.modal, persen: x.persen!, porsi: kebutuhan ? x.modal / kebutuhan : 1 });
+      const dapat = hitung(o.laba);
+      baris.push({
+        id: x.id,
+        pihak: "investor",
+        nama: x.nama,
+        modal: x.modal,
+        persenModal: persenModal(x.modal),
+        persenLaba: dapat !== null && o.laba! > 0 ? bulat2((dapat / o.laba!) * 100) : null,
+        bagian: `Paling banyak ${persenTeks(x.persen)} dari modal`,
+        labaRencana: hitung(labaRencana),
+        laba: dapat,
+        ket: "Berkurang bila biaya proyek naik",
+      });
+      continue;
+    }
     const dariLaba = x.skema === "laba_proyek" && x.persen !== null;
     const jatah = dariLaba ? x.persenPekerja : 0;
     pekerja += jatah;
@@ -150,6 +183,7 @@ export function susunBagiProyek(o: { kebutuhan: number; labaRencana?: number | n
     modal: kebutuhan === null ? null : kebutuhan - investor,
     persenModal: kebutuhan === null ? null : bulat2(100 - (persenModal(investor) ?? 0)),
     persenLaba: Math.max(0, bulat2(100 - terpakai)),
+    ...(o.pendana.some((x) => x.skema === "maks_modal") ? { bagian: "Sisa untung" } : {}),
     labaRencana: sisaLaba(labaRencana, "labaRencana"),
     laba: sisaLaba(o.laba, "laba"),
     ...(kebutuhan !== null && investor === kebutuhan ? { ket: "Mengerjakan proyek, modal seluruhnya dari investor" } : {}),

@@ -485,5 +485,56 @@ export const MIGRASI: readonly { id: string; sql: readonly string[] }[] = [
       "UPDATE investor_allocations SET nominal = 1000000000 WHERE id = 'c0620000-2026-4000-8000-000000000502' AND nominal = 400000000;",
       "UPDATE investors SET ketentuan = 'Modal proyek Rp1 miliar seluruhnya dari investor. Magflow mengerjakan proyek. Untung dibagi 60% untuk Magflow dan 40% untuk investor. Separuh bagian untung investor menjadi bonus pekerja. Modal kembali setelah proyek selesai dan pembayaran klien diterima.' WHERE id = 'c0620000-2026-4000-8000-000000000003' AND ketentuan LIKE 'Modal disetor Rp1 miliar: perusahaan Rp600 juta%';"
     ]
+  },
+  {
+    "id": "0026_persen_dari_modal",
+    "sql": [
+      "ALTER TABLE investors ADD COLUMN persen_dari TEXT NOT NULL DEFAULT 'laba' CHECK (persen_dari IN ('laba', 'modal'));"
+    ]
+  },
+  {
+    "id": "0027_isi_maks_30_modal",
+    "sql": [
+      "UPDATE project_budget SET nilai = 600000000 WHERE id = 'c0620000-2026-4000-8000-000000000300' AND nilai = 1500000000;",
+      "UPDATE project_budget SET nilai = 180000000 WHERE id = 'c0620000-2026-4000-8000-000000000301' AND nilai = 550000000;",
+      "UPDATE project_budget SET nilai = 100000000 WHERE id = 'c0620000-2026-4000-8000-000000000302' AND nilai = 350000000;",
+      "UPDATE project_budget SET nilai = 120000000 WHERE id = 'c0620000-2026-4000-8000-000000000303' AND nilai = 300000000;",
+      "UPDATE purchase_orders SET nominal = 300000000 WHERE id = 'c0620000-2026-4000-8000-000000000310' AND nominal = 700000000;",
+      "UPDATE vendor_bills SET nominal = 300000000 WHERE id = 'c0620000-2026-4000-8000-000000000320' AND nominal = 700000000;",
+      "UPDATE bank_transactions SET nominal = 300000000 WHERE id = 'c0620000-2026-4000-8000-000000000330' AND nominal = 700000000;",
+      "UPDATE purchase_orders SET nominal = 170000000 WHERE id = 'c0620000-2026-4000-8000-000000000311' AND nominal = 460000000;",
+      "UPDATE vendor_bills SET nominal = 170000000 WHERE id = 'c0620000-2026-4000-8000-000000000321' AND nominal = 460000000;",
+      "UPDATE bank_transactions SET nominal = 170000000 WHERE id = 'c0620000-2026-4000-8000-000000000331' AND nominal = 460000000;",
+      "UPDATE purchase_orders SET nominal = 110000000 WHERE id = 'c0620000-2026-4000-8000-000000000312' AND nominal = 300000000;",
+      "UPDATE vendor_bills SET nominal = 110000000 WHERE id = 'c0620000-2026-4000-8000-000000000322' AND nominal = 300000000;",
+      "UPDATE bank_transactions SET nominal = 110000000 WHERE id = 'c0620000-2026-4000-8000-000000000332' AND nominal = 300000000;",
+      "UPDATE purchase_orders SET nominal = 60000000 WHERE id = 'c0620000-2026-4000-8000-000000000313' AND nominal = 200000000;",
+      "UPDATE vendor_bills SET nominal = 60000000 WHERE id = 'c0620000-2026-4000-8000-000000000323' AND nominal = 200000000;",
+      "UPDATE bank_transactions SET nominal = 60000000 WHERE id = 'c0620000-2026-4000-8000-000000000333' AND nominal = 200000000;",
+      "UPDATE purchase_orders SET nominal = 40000000 WHERE id = 'c0620000-2026-4000-8000-000000000314' AND nominal = 150000000;",
+      "UPDATE vendor_bills SET nominal = 40000000 WHERE id = 'c0620000-2026-4000-8000-000000000324' AND nominal = 150000000;",
+      "UPDATE bank_transactions SET nominal = 40000000 WHERE id = 'c0620000-2026-4000-8000-000000000334' AND nominal = 150000000;",
+      "UPDATE subcon_opnames SET nominal_termin = 90000000 WHERE id = 'c0620000-2026-4000-8000-000000000340' AND nominal_termin = 280000000;",
+      "UPDATE vendor_bills SET nominal = 90000000 WHERE id = 'c0620000-2026-4000-8000-000000000345' AND nominal = 280000000;",
+      "UPDATE bank_transactions SET nominal = 90000000 WHERE id = 'c0620000-2026-4000-8000-000000000350' AND nominal = 280000000;",
+      "UPDATE subcon_opnames SET nominal_termin = 60000000 WHERE id = 'c0620000-2026-4000-8000-000000000341' AND nominal_termin = 200000000;",
+      "UPDATE vendor_bills SET nominal = 60000000 WHERE id = 'c0620000-2026-4000-8000-000000000346' AND nominal = 200000000;",
+      "UPDATE bank_transactions SET nominal = 60000000 WHERE id = 'c0620000-2026-4000-8000-000000000351' AND nominal = 200000000;",
+      "UPDATE dana_operasional SET nominal = 24000000 WHERE id = 'c0620000-2026-4000-8000-000000000360' AND nominal = 45000000;",
+      "UPDATE dana_operasional SET realisasi = 24000000 WHERE id = 'c0620000-2026-4000-8000-000000000360' AND realisasi = 45000000;",
+      "UPDATE dana_operasional SET nominal = 26000000 WHERE id = 'c0620000-2026-4000-8000-000000000361' AND nominal = 50000000;",
+      "UPDATE dana_operasional SET realisasi = 26000000 WHERE id = 'c0620000-2026-4000-8000-000000000361' AND realisasi = 50000000;",
+      "UPDATE dana_operasional SET nominal = 26000000 WHERE id = 'c0620000-2026-4000-8000-000000000362' AND nominal = 50000000;",
+      "UPDATE dana_operasional SET realisasi = 26000000 WHERE id = 'c0620000-2026-4000-8000-000000000362' AND realisasi = 50000000;",
+      "UPDATE dana_operasional SET nominal = 29000000 WHERE id = 'c0620000-2026-4000-8000-000000000363' AND nominal = 55000000;",
+      "UPDATE dana_operasional SET realisasi = 29000000 WHERE id = 'c0620000-2026-4000-8000-000000000363' AND realisasi = 55000000;",
+      "UPDATE dana_operasional SET nominal = 33000000 WHERE id = 'c0620000-2026-4000-8000-000000000364' AND nominal = 60000000;",
+      "UPDATE dana_operasional SET realisasi = 33000000 WHERE id = 'c0620000-2026-4000-8000-000000000364' AND realisasi = 60000000;",
+      "UPDATE dana_operasional SET nominal = 37000000 WHERE id = 'c0620000-2026-4000-8000-000000000365' AND nominal = 65000000;",
+      "UPDATE dana_operasional SET realisasi = 37000000 WHERE id = 'c0620000-2026-4000-8000-000000000365' AND realisasi = 65000000;",
+      "UPDATE dana_operasional SET nominal = 45000000 WHERE id = 'c0620000-2026-4000-8000-000000000366' AND nominal = 75000000;",
+      "UPDATE dana_operasional SET realisasi = 45000000 WHERE id = 'c0620000-2026-4000-8000-000000000366' AND realisasi = 75000000;",
+      "UPDATE investors SET persen = 30, persen_pekerja = 0, persen_dari = 'modal', ketentuan = 'Modal proyek Rp1 miliar seluruhnya dari investor. Magflow mengerjakan proyek. Untung investor paling banyak 30% dari modal yang disetor, yaitu Rp300 juta. Bila biaya proyek naik dari rencana, kenaikannya mengurangi untung investor. Sisa untung proyek milik Magflow. Modal kembali setelah proyek selesai dan pembayaran klien diterima.' WHERE id = 'c0620000-2026-4000-8000-000000000003' AND persen = 20;"
+    ]
   }
 ];

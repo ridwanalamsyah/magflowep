@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bagianLaba, hasilTetap, kalimatBagiHasil, perkiraanLaba, posisiModal, samarkanPendana, susunBagiProyek } from "../lib/investor.ts";
+import { bagianLaba, bagianMaksModal, hasilTetap, kalimatBagiHasil, perkiraanLaba, posisiModal, samarkanPendana, susunBagiProyek } from "../lib/investor.ts";
 
 test("posisi modal mengikuti perpindahan dan totalnya tetap", () => {
   const m = posisiModal([{ project_id: "A", nominal: 500 }, { project_id: null, nominal: 200 }], [{ dari_project: "A", ke_project: "B", nominal: 500 }, { dari_project: null, ke_project: "B", nominal: 50 }]);
@@ -73,4 +73,17 @@ test("investor tidak melihat nama dan perjanjian investor lain", () => {
 test("modal penuh dari investor: Magflow tanpa modal tetap menerima 60% untung", () => {
   const h = susunBagiProyek({ kebutuhan: 1000, labaRencana: 300, laba: 200, pendana: [{ id: "A", nama: "A", modal: 1000, skema: "laba_proyek", persen: 20, persenPekerja: 20 }] });
   assert.deepEqual(h.baris.map((b) => [b.modal, b.persenModal, b.labaRencana, b.laba]), [[0, 0, 180, 120], [1000, 100, 60, 40], [null, null, 60, 40]]);
+});
+
+test("paling banyak 30% dari modal: kenaikan biaya mengurangi bagian investor, sisanya milik Magflow", () => {
+  const x = { id: "A", nama: "A", modal: 1000, skema: "maks_modal" as const, persen: 30, persenPekerja: 0 };
+  const h = susunBagiProyek({ kebutuhan: 1000, labaRencana: 2000, laba: 1900, pendana: [x] });
+  assert.deepEqual(h.baris.map((b) => [b.pihak, b.labaRencana, b.laba]), [["perusahaan", 1700, 1700], ["investor", 300, 200]]);
+  assert.equal(h.lebih, false);
+  const o = { labaRencana: 2000, modal: 1000, persen: 30, porsi: 1 };
+  assert.equal(bagianMaksModal({ ...o, laba: 2500 }), 300, "untung lebih besar tidak menaikkan batas");
+  assert.equal(bagianMaksModal({ ...o, laba: 1500 }), 0, "tidak pernah minus");
+  assert.equal(bagianMaksModal({ ...o, labaRencana: 100, laba: 100 }), 100, "tidak melebihi laba proyek");
+  assert.equal(bagianMaksModal({ ...o, laba: null }), null);
+  assert.equal(bagianMaksModal({ ...o, laba: 1900, modal: 400, porsi: 0.4 }), 80, "kenaikan ditanggung sesuai porsi modal");
 });

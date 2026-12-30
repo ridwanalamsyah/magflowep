@@ -40,7 +40,7 @@ const persenPekerja = z
 const perjanjian = {
   nomorPerjanjian: teks(80),
   tanggalPerjanjian: tanggal,
-  skema: z.enum(["laba_proyek", "tetap_tahunan", "lainnya"]),
+  skema: z.enum(["laba_proyek", "maks_modal", "tetap_tahunan", "lainnya"]),
   persen,
   persenPekerja,
   periode: z.enum(["bulanan", "triwulan", "semester", "tahunan", "akhir_proyek"]),
@@ -157,7 +157,8 @@ async function bukanModalSendiri(ctx: Konteks, investorId: unknown) {
 const barisPerjanjian = (d: Omit<D<"investor_ubah">, "id">) => ({
   nomor_perjanjian: d.nomorPerjanjian,
   tanggal_perjanjian: d.tanggalPerjanjian,
-  skema: d.skema,
+  skema: d.skema === "maks_modal" ? "laba_proyek" : d.skema,
+  persen_dari: d.skema === "maks_modal" ? "modal" : "laba",
   persen: d.skema === "lainnya" ? null : d.persen,
   persen_pekerja: d.persenPekerja,
   periode: d.periode,

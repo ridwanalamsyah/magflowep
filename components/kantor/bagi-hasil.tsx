@@ -31,7 +31,7 @@ function Batang({ judul, total, isi }: { judul: string; total: number | null; is
 
 /** Tanpa isian modal, angkanya hanya kebutuhan biaya menurut RAB, bukan uang yang sudah disetor. */
 export const labelModal = (diisi: boolean) => (diisi ? "Modal disetor" : "Kebutuhan biaya");
-const persenDariModal = (laba: number, modal: number | null) => (modal ? `${persenTeks(Math.round((laba / modal) * 1000) / 10)} dari modal` : undefined);
+const persenDariModal = (laba: number, modal: number | null) => (modal && laba <= modal ? `${persenTeks(Math.round((laba / modal) * 1000) / 10)} dari modal` : undefined);
 
 /** Empat angka yang menjawab: berapa nilai proyeknya, berapa modalnya, dan berapa untungnya. */
 export function AngkaLaba({ kontrak, modal, modalDiisi, labaRencana, laba, selesai }: { kontrak: number; modal: number | null; modalDiisi: boolean; labaRencana: number | null; laba: number | null; selesai: boolean }) {
@@ -100,7 +100,7 @@ export function IsiBagiHasil({ d, selesai, modalDiisi }: { d: BagiProyek; selesa
                 {rupiah(b.modal)}
                 {b.persenModal !== null && <Sub>{persenTeks(b.persenModal)} dari modal</Sub>}
               </Sel>
-              <Sel kanan>{b.persenLaba === null ? "–" : persenTeks(b.persenLaba)}</Sel>
+              <Sel kanan>{b.bagian ?? (b.persenLaba === null ? "–" : persenTeks(b.persenLaba))}</Sel>
               <Sel kanan>{rupiah(b.labaRencana)}</Sel>
               <Sel kanan>
                 <span className="font-semibold">{rupiah(b.laba)}</span>
