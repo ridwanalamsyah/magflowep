@@ -362,6 +362,8 @@ export interface BagiProyekLengkap {
   d: BagiProyek;
   selesai: boolean;
   kontrak: number;
+  /** false: modal belum diisi di data proyek, jadi angkanya memakai RAB. */
+  modalDiisi: boolean;
   rencanaBiaya: number;
   /** Kelompok biaya dengan perkiraan akhirnya, sama dengan dasar hitungan laba. */
   biaya: { label: string; rencana: number; terpakai: number }[];
@@ -399,6 +401,7 @@ export async function muatBagiProyek(db: KlienCloudflare, projectId: string, bia
     d: susunBagiProyek({ kebutuhan: b.modalDisetor ?? b.totalRab, labaRencana: laba.rencana, laba: laba.sekarang, pendana }),
     selesai,
     kontrak: b.nilaiKontrak,
+    modalDiisi: b.modalDisetor !== null,
     rencanaBiaya: b.totalRab,
     biaya: kelompok,
   };

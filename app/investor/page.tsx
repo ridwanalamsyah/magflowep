@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { FormTanya } from "@/components/investor/form-tanya";
 import { PilihLaporan } from "@/components/investor/pilih-laporan";
 import { PutusanPindah } from "@/components/investor/putusan-pindah";
-import { AngkaLaba, IsiBagiHasil, SebabLaba } from "@/components/kantor/bagi-hasil";
+import { AngkaLaba, IsiBagiHasil, labelModal, SebabLaba } from "@/components/kantor/bagi-hasil";
 import { Kosong, Lencana, Saring, type Nada } from "@/components/kantor/ui";
 import { TombolUnduh } from "@/components/kantor/unduh";
 import { Logo } from "@/components/logo";
@@ -120,6 +120,10 @@ function Isi({ d, internal, pilih }: { d: DataInvestor; internal: boolean; pilih
     ...(d.belumDitempatkan > 0 ? [{ id: "sisa", nama: "Belum ditempatkan", nominal: d.belumDitempatkan, warna: WARNA_SISA, proyek: null }] : []),
   ];
 
+  // Nilai proyek menjadi angka utama; proyek yang nilainya disembunyikan tidak ikut dijumlah.
+  const bernilai = d.proyek.filter((p) => p.kontrak !== null);
+  const jumlah = (f: (p: ProyekInvestor) => number | null) => bernilai.reduce((a, p) => a + (f(p) ?? 0), 0);
+
   const bagian: BagianPortal[] = [
     { id: "ringkasan", label: "Ringkasan", ikon: "hari-ini", tab: "ringkasan" },
     ...(usulan.length ? [{ id: "persetujuan", label: "Persetujuan", ikon: "ttd", jumlah: usulan.length, tab: "ringkasan" }] : []),
@@ -141,28 +145,60 @@ function Isi({ d, internal, pilih }: { d: DataInvestor; internal: boolean; pilih
   return (
     <IsiPortal bagian={bagian} tab={tab}>
       <section id="ringkasan" data-kel="ringkasan" className="kartu scroll-mt-24 p-5 sm:p-8">
-        <div className="grid gap-x-12 gap-y-7 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-          <div className="min-w-0">
-            <h1 className="text-label text-teks-2">Modal Anda di Magflow</h1>
-            <p className="mt-1.5 text-[34px] leading-none font-semibold tracking-[-0.03em] text-teks tabular-nums sm:text-[46px]">{formatRupiah(d.totalSetoran)}</p>
+        {bernilai.length > 0 ? (
+          <>
+            <h1 className="text-label text-teks-2">{bernilai.length > 1 ? `Nilai ${bernilai.length} proyek yang Anda danai` : "Nilai proyek yang Anda danai"}</h1>
+            <p className="mt-1.5 text-[34px] leading-none font-semibold tracking-[-0.03em] text-teks tabular-nums sm:text-[52px]">{formatRupiah(jumlah((p) => p.kontrak))}</p>
+            {bernilai.length === 1 && <p className="mt-2.5 text-isi text-teks-2">{bernilai[0].nama}</p>}
+            {bernilai.length < d.proyek.length && <p className="mt-2.5 text-label text-samar">Belum termasuk proyek yang nilainya tidak ditampilkan.</p>}
+            <dl className="mt-7 grid grid-cols-2 gap-x-8 gap-y-6 border-t border-garis pt-6 text-label lg:grid-cols-4">
+              <div>
+                <dt className="text-teks-2">{labelModal(bernilai.every((p) => p.bagi?.modalDiisi))}</dt>
+                <dd className="mt-1 text-[22px] leading-tight font-semibold text-teks tabular-nums">{formatRupiahRingkas(jumlah((p) => p.bagi?.d.kebutuhan ?? p.modal))}</dd>
+                <dd className="mt-0.5 text-samar">{bernilai.every((p) => p.bagi?.modalDiisi) ? (jumlah((p) => p.bagi!.d.kebutuhan) === jumlah((p) => p.modal) ? "seluruhnya dari Anda" : "dari semua pihak") : "menurut rencana"}</dd>
+              </div>
+              <div>
+                <dt className="text-teks-2">Modal dari Anda</dt>
+                <dd className="mt-1 text-[22px] leading-tight font-semibold text-teks tabular-nums">{formatRupiahRingkas(d.totalSetoran)}</dd>
+                {d.totalSetoran !== jumlah((p) => p.modal) && <dd className="mt-0.5 text-samar">{formatRupiahRingkas(jumlah((p) => p.modal))} di proyek</dd>}
+              </div>
+              <div>
+                <dt className="text-teks-2">Perkiraan bagi hasil Anda</dt>
+                <dd className="mt-1 text-[22px] leading-tight font-semibold text-teks tabular-nums">{d.perkiraan ?? d.terkumpul ? formatRupiahRingkas((d.perkiraan ?? d.terkumpul)!) : "–"}</dd>
+                <dd className="mt-0.5 text-samar">bukan jaminan</dd>
+              </div>
+              <div>
+                <dt className="text-teks-2">Bagi hasil diterima</dt>
+                <dd className="mt-1 text-[22px] leading-tight font-semibold text-baik tabular-nums">{formatRupiahRingkas(d.diterima)}</dd>
+                <dd className="mt-0.5 text-samar">{d.berikutnya ? `berikutnya ${formatTanggalPendek(d.berikutnya.jadwal)}` : "berikutnya belum dijadwalkan"}</dd>
+              </div>
+            </dl>
+          </>
+        ) : (
+          <div className="grid gap-x-12 gap-y-7 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+            <div className="min-w-0">
+              <h1 className="text-label text-teks-2">Modal Anda di Magflow</h1>
+              <p className="mt-1.5 text-[34px] leading-none font-semibold tracking-[-0.03em] text-teks tabular-nums sm:text-[46px]">{formatRupiah(d.totalSetoran)}</p>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-10 gap-y-4 text-label">
+              <div>
+                <dt className="text-samar">Bagi hasil diterima</dt>
+                <dd className="mt-1 text-[18px] font-semibold text-baik tabular-nums">{formatRupiahRingkas(d.diterima)}</dd>
+              </div>
+              <div>
+                <dt className="text-samar">Pembayaran berikutnya</dt>
+                <dd className="mt-1 text-[18px] font-semibold text-teks tabular-nums">{d.berikutnya ? formatTanggalPendek(d.berikutnya.jadwal) : "Belum dijadwalkan"}</dd>
+              </div>
+            </dl>
           </div>
-          <dl className="grid grid-cols-2 gap-x-10 gap-y-4 text-label">
-            <div>
-              <dt className="text-samar">Bagi hasil diterima</dt>
-              <dd className="mt-1 text-[18px] font-semibold text-baik tabular-nums">{formatRupiahRingkas(d.diterima)}</dd>
-            </div>
-            <div>
-              <dt className="text-samar">Pembayaran berikutnya</dt>
-              <dd className="mt-1 text-[18px] font-semibold text-teks tabular-nums">{d.berikutnya ? formatTanggalPendek(d.berikutnya.jadwal) : "Belum dijadwalkan"}</dd>
-            </div>
-          </dl>
-        </div>
+        )}
 
+        {tempat.length > 0 && bernilai.length > 0 && <h2 className="mt-8 text-label text-teks-2">Penempatan modal Anda</h2>}
         {tempat.length === 0 ? (
           <p className="mt-7 text-label text-teks-2">Setoran Anda tampil di sini setelah disetujui perusahaan.</p>
         ) : (
           <>
-            <div className="mt-8 flex h-3 gap-[2px] overflow-hidden rounded-[4px]" role="img" aria-label={`Penempatan modal: ${tempat.map((t) => `${t.nama} ${formatRupiah(t.nominal)}`).join(", ")}`}>
+            <div className={`${bernilai.length ? "mt-3" : "mt-8"} flex h-3 gap-[2px] overflow-hidden rounded-[4px]`} role="img" aria-label={`Penempatan modal: ${tempat.map((t) => `${t.nama} ${formatRupiah(t.nominal)}`).join(", ")}`}>
               {tempat.map((t) => (
                 <span key={t.id} style={{ flexGrow: t.nominal, flexBasis: 0, background: t.warna }} />
               ))}
@@ -479,9 +515,15 @@ function Proyek({ p, persen }: { p: ProyekInvestor; persen: number | null }) {
               {LABEL_STATUS_PROYEK[p.status] ?? p.status}
               {p.selesai ? `, target selesai ${formatTanggalPendek(p.selesai)}` : ""}
             </p>
+            {p.kontrak !== null && (
+              <div className="mt-6">
+                <p className="text-label text-teks-2">Nilai proyek</p>
+                <p className="mt-1 text-[32px] leading-none font-semibold tracking-[-0.03em] text-teks tabular-nums sm:text-[44px]">{formatRupiah(p.kontrak)}</p>
+              </div>
+            )}
             <div className="mt-7">
               <div className="flex items-end justify-between gap-4">
-                <p className="text-[44px] leading-none font-semibold tracking-[-0.04em] text-teks tabular-nums">{p.progres === null ? "–" : `${p.progres}%`}</p>
+                <p className={`${p.kontrak === null ? "text-[44px]" : "text-[28px]"} leading-none font-semibold tracking-[-0.04em] text-teks tabular-nums`}>{p.progres === null ? "–" : `${p.progres}%`}</p>
                 <p className="pb-1 text-right text-label text-teks-2">
                   pekerjaan selesai
                   {p.progresPada && <span className="block text-samar">laporan {formatTanggalPendek(p.progresPada, false)}</span>}
@@ -490,16 +532,16 @@ function Proyek({ p, persen }: { p: ProyekInvestor; persen: number | null }) {
               <ProgresMiring persen={p.progres ?? 0} className="mt-4 bg-latar" />
             </div>
             <dl className="mt-7 flex flex-wrap gap-x-10 gap-y-4 text-label">
+              {p.bagi?.d.kebutuhan ? (
+                <div>
+                  <dt className="text-samar">{p.bagi.modalDiisi ? "Modal disetor, semua pihak" : "Kebutuhan biaya"}</dt>
+                  <dd className="mt-1 text-[18px] font-semibold text-teks tabular-nums">{formatRupiahRingkas(p.bagi.d.kebutuhan)}</dd>
+                </div>
+              ) : null}
               <div>
                 <dt className="text-samar">Modal Anda di sini</dt>
                 <dd className="mt-1 text-[18px] font-semibold text-teks tabular-nums">{formatRupiahRingkas(p.modal)}</dd>
               </div>
-              {p.kontrak !== null && (
-                <div>
-                  <dt className="text-samar">Nilai kontrak</dt>
-                  <dd className="mt-1 text-[18px] font-semibold text-teks tabular-nums">{formatRupiahRingkas(p.kontrak)}</dd>
-                </div>
-              )}
             </dl>
           </div>
           {utama && (
@@ -529,10 +571,10 @@ function Proyek({ p, persen }: { p: ProyekInvestor; persen: number | null }) {
       {p.bagi && (
         <Bagian kel="proyek" judul="Untung proyek dan pembagiannya" keterangan="Berapa untuk Magflow, untuk Anda, dan untuk pekerja.">
           <div className="mb-7 space-y-5">
-            <AngkaLaba kontrak={p.bagi.kontrak} modal={p.bagi.d.kebutuhan} labaRencana={p.bagi.d.labaRencana} laba={p.bagi.d.laba} selesai={p.bagi.selesai} />
+            <AngkaLaba kontrak={p.bagi.kontrak} modalDiisi={p.bagi.modalDiisi} modal={p.bagi.d.kebutuhan} labaRencana={p.bagi.d.labaRencana} laba={p.bagi.d.laba} selesai={p.bagi.selesai} />
             <SebabLaba labaRencana={p.bagi.d.labaRencana} laba={p.bagi.d.laba} biaya={p.bagi.biaya} />
           </div>
-          <IsiBagiHasil d={p.bagi.d} selesai={p.bagi.selesai} />
+          <IsiBagiHasil modalDiisi={p.bagi.modalDiisi} d={p.bagi.d} selesai={p.bagi.selesai} />
         </Bagian>
       )}
 

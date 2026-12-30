@@ -69,3 +69,8 @@ test("investor tidak melihat nama dan perjanjian investor lain", () => {
   assert.deepEqual(d.baris.map((b) => [b.nama, b.modal, b.persenLaba, b.laba]), [["Magflow", 650, 65, 65], ["Anda", 200, 20, 20], ["Investor lain", 150, 15, 15]]);
   assert.ok(!JSON.stringify(d).match(/Ani|Cici/));
 });
+
+test("modal penuh dari investor: Magflow tanpa modal tetap menerima 60% untung", () => {
+  const h = susunBagiProyek({ kebutuhan: 1000, labaRencana: 300, laba: 200, pendana: [{ id: "A", nama: "A", modal: 1000, skema: "laba_proyek", persen: 20, persenPekerja: 20 }] });
+  assert.deepEqual(h.baris.map((b) => [b.modal, b.persenModal, b.labaRencana, b.laba]), [[0, 0, 180, 120], [1000, 100, 60, 40], [null, null, 60, 40]]);
+});

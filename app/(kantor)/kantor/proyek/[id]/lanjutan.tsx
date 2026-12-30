@@ -254,7 +254,7 @@ export async function Biaya({ ctx, id, kelola }: { ctx: Ctx; id: string; kelola:
     <div className="space-y-5">
       <Bagian>
         <div className="space-y-5">
-          <AngkaLaba kontrak={b.nilaiKontrak} modal={bagi?.d.kebutuhan ?? b.modalDisetor ?? (b.totalRab || null)} labaRencana={laba.rencana} laba={laba.sekarang} selesai={selesai} />
+          <AngkaLaba kontrak={b.nilaiKontrak} modalDiisi={b.modalDisetor !== null} modal={bagi?.d.kebutuhan ?? b.modalDisetor ?? (b.totalRab || null)} labaRencana={laba.rencana} laba={laba.sekarang} selesai={selesai} />
           <SebabLaba labaRencana={laba.rencana} laba={laba.sekarang} biaya={kelompok} />
           {telat > 0 && <p className="text-label text-peringatan">Proyek molor {telat} hari dari target {formatTanggalPendek(p!.selesai as string)}. Biaya operasional terus berjalan selama pekerjaan belum selesai.</p>}
         </div>

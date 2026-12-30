@@ -475,5 +475,15 @@ export const MIGRASI: readonly { id: string; sql: readonly string[] }[] = [
       "INSERT INTO bank_transactions (id, tanggal, keterangan, arah, nominal, referensi_tipe, referensi_no, status) SELECT 'c0620000-2026-4000-8000-000000000501', '2026-06-03', 'Setoran modal Hendri Wijaya', 'masuk', 400000000, 'lainnya', NULL, 'cocok' WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'c0620000-2026-4000-8000-000000000001');",
       "INSERT INTO investor_allocations (id, investor_id, project_id, tanggal, nominal, status, diputus_oleh, diputus_at) SELECT 'c0620000-2026-4000-8000-000000000502', 'c0620000-2026-4000-8000-000000000003', 'c0620000-2026-4000-8000-000000000001', '2026-06-08', 400000000, 'disetujui', (SELECT id FROM employees WHERE id = '00000000-0000-0000-0000-000000000001'), '2026-06-08T05:00:00.000Z' WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'c0620000-2026-4000-8000-000000000001');"
     ]
+  },
+  {
+    "id": "0025_isi_modal_proyek",
+    "sql": [
+      "UPDATE projects SET modal_disetor = 500000000 WHERE id IN ('c0640000-2026-4000-8000-000000000001', 'c0630000-2026-4000-8000-000000000001') AND modal_disetor IS NULL;",
+      "UPDATE investor_deposits SET nominal = 1000000000, keterangan = 'Modal proyek Rp1 miliar, seluruhnya dari investor' WHERE id = 'c0620000-2026-4000-8000-000000000500' AND nominal = 400000000;",
+      "UPDATE bank_transactions SET nominal = 1000000000 WHERE id = 'c0620000-2026-4000-8000-000000000501' AND nominal = 400000000;",
+      "UPDATE investor_allocations SET nominal = 1000000000 WHERE id = 'c0620000-2026-4000-8000-000000000502' AND nominal = 400000000;",
+      "UPDATE investors SET ketentuan = 'Modal proyek Rp1 miliar seluruhnya dari investor. Magflow mengerjakan proyek. Untung dibagi 60% untuk Magflow dan 40% untuk investor. Separuh bagian untung investor menjadi bonus pekerja. Modal kembali setelah proyek selesai dan pembayaran klien diterima.' WHERE id = 'c0620000-2026-4000-8000-000000000003' AND ketentuan LIKE 'Modal disetor Rp1 miliar: perusahaan Rp600 juta%';"
+    ]
   }
 ];

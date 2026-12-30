@@ -152,6 +152,7 @@ export function susunBagiProyek(o: { kebutuhan: number; labaRencana?: number | n
     persenLaba: Math.max(0, bulat2(100 - terpakai)),
     labaRencana: sisaLaba(labaRencana, "labaRencana"),
     laba: sisaLaba(o.laba, "laba"),
+    ...(kebutuhan !== null && investor === kebutuhan ? { ket: "Mengerjakan proyek, modal seluruhnya dari investor" } : {}),
   });
   return { baris, kebutuhan, labaRencana, laba: o.laba, lebih: terpakai > 100 };
 }

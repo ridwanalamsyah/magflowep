@@ -29,14 +29,16 @@ function Batang({ judul, total, isi }: { judul: string; total: number | null; is
   );
 }
 
+/** Tanpa isian modal, angkanya hanya kebutuhan biaya menurut RAB, bukan uang yang sudah disetor. */
+export const labelModal = (diisi: boolean) => (diisi ? "Modal disetor" : "Kebutuhan biaya");
 const persenDariModal = (laba: number, modal: number | null) => (modal ? `${persenTeks(Math.round((laba / modal) * 1000) / 10)} dari modal` : undefined);
 
 /** Empat angka yang menjawab: berapa nilai proyeknya, berapa modalnya, dan berapa untungnya. */
-export function AngkaLaba({ kontrak, modal, labaRencana, laba, selesai }: { kontrak: number; modal: number | null; labaRencana: number | null; laba: number | null; selesai: boolean }) {
+export function AngkaLaba({ kontrak, modal, modalDiisi, labaRencana, laba, selesai }: { kontrak: number; modal: number | null; modalDiisi: boolean; labaRencana: number | null; laba: number | null; selesai: boolean }) {
   const beda = labaRencana !== null && laba !== null ? laba - labaRencana : 0;
   const isi: { label: string; nilai: number | null; ket?: string; nada?: string }[] = [
     { label: "Nilai proyek", nilai: kontrak || null },
-    { label: "Modal disetor", nilai: modal },
+    { label: labelModal(modalDiisi), nilai: modal },
     { label: "Rencana untung", nilai: labaRencana, ket: labaRencana !== null ? persenDariModal(labaRencana, modal) : "Isi nilai kontrak dan RAB" },
     {
       label: selesai ? "Untung akhir" : "Perkiraan untung sekarang",
@@ -77,13 +79,13 @@ export function SebabLaba({ labaRencana, laba, biaya }: { labaRencana: number | 
 }
 
 /** Siapa menanggung modal proyek dan siapa menerima labanya, termasuk bagian perusahaan sendiri. */
-export function IsiBagiHasil({ d, selesai }: { d: BagiProyek; selesai: boolean }) {
+export function IsiBagiHasil({ d, selesai, modalDiisi }: { d: BagiProyek; selesai: boolean; modalDiisi: boolean }) {
   const rupiah = (x: number | null) => (x === null ? "–" : formatRupiah(x));
   return (
     <>
       {d.lebih && <p role="alert" className="mb-4 rounded-lg bg-lembut-bahaya px-4 py-3 text-label text-teks">Jumlah jatah investor dan pekerja lebih dari 100% laba. Periksa perjanjiannya.</p>}
       <div className="grid gap-x-10 gap-y-6 lg:grid-cols-2">
-        {d.kebutuhan !== null && <Batang judul="Modal disetor" total={d.kebutuhan} isi={d.baris.filter((b) => b.persenModal).map((b) => ({ b, persen: b.persenModal! }))} />}
+        {d.kebutuhan !== null && <Batang judul={labelModal(modalDiisi)} total={d.kebutuhan} isi={d.baris.filter((b) => b.persenModal).map((b) => ({ b, persen: b.persenModal! }))} />}
         {!d.lebih && <Batang judul={selesai ? "Untung proyek" : "Perkiraan untung sekarang"} total={d.laba} isi={d.baris.filter((b) => b.persenLaba).map((b) => ({ b, persen: b.persenLaba! }))} />}
       </div>
       <div className="mt-6">
@@ -108,7 +110,7 @@ export function IsiBagiHasil({ d, selesai }: { d: BagiProyek; selesai: boolean }
         </Tabel>
       </div>
       <p className="mt-4 text-label text-pretty text-samar">
-        {d.kebutuhan === null ? "Modal belum diisi. " : ""}
+        {d.kebutuhan === null ? "Modal belum diisi. " : modalDiisi ? "" : "Modal disetor belum diisi di data proyek, jadi dihitung dari RAB. "}
         {d.laba === null
           ? "Untung belum bisa diperkirakan karena nilai kontrak atau RAB belum diisi."
           : d.laba <= 0
@@ -124,11 +126,11 @@ export function ModalDanBagiHasil({ x, judul = "Modal dan bagi hasil", angka = f
     <Bagian judul={judul} keterangan="Untung dibagi menurut perjanjian investor. Sisanya milik Magflow.">
       {angka && (
         <div className="mb-7 space-y-5">
-          <AngkaLaba kontrak={x.kontrak} modal={x.d.kebutuhan} labaRencana={x.d.labaRencana} laba={x.d.laba} selesai={x.selesai} />
+          <AngkaLaba kontrak={x.kontrak} modalDiisi={x.modalDiisi} modal={x.d.kebutuhan} labaRencana={x.d.labaRencana} laba={x.d.laba} selesai={x.selesai} />
           <SebabLaba labaRencana={x.d.labaRencana} laba={x.d.laba} biaya={x.biaya} />
         </div>
       )}
-      <IsiBagiHasil d={x.d} selesai={x.selesai} />
+      <IsiBagiHasil modalDiisi={x.modalDiisi} d={x.d} selesai={x.selesai} />
     </Bagian>
   );
 }
