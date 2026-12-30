@@ -15,7 +15,7 @@ import { PerangkatMasuk } from "@/components/web/perangkat-masuk";
 import { GantiSandi } from "@/components/web/ganti-sandi";
 import { TombolKeluar } from "@/components/web/tombol-keluar";
 import { formatRupiah, formatRupiahRingkas, formatTanggalPendek } from "@/lib/format";
-import { kalimatBagiHasil, LABEL_KELOMPOK_UMUM } from "@/lib/investor";
+import { kalimatBagiHasil, LABEL_KELOMPOK_UMUM, persenTeks } from "@/lib/investor";
 import { GalatApi } from "@/lib/server/konteks";
 import { muatPortalInvestor, type DataInvestor, type ProyekInvestor } from "@/lib/server/investor";
 import { LABEL_STATUS_PROYEK } from "@/lib/server/proyek";
@@ -124,6 +124,13 @@ function Isi({ d, internal, pilih }: { d: DataInvestor; internal: boolean; pilih
   const bernilai = d.proyek.filter((p) => p.kontrak !== null);
   const jumlah = (f: (p: ProyekInvestor) => number | null) => bernilai.reduce((a, p) => a + (f(p) ?? 0), 0);
 
+  // Perjanjian yang dihitung dari modal: untungnya diperlihatkan terhadap modal dan nilai proyek.
+  const balik =
+    d.perjanjian.skema === "maks_modal" && bernilai.length === d.proyek.length && d.proyek.every((p) => p.bagianSekarang !== null) && d.perkiraan
+      ? { modal: jumlah((p) => p.modal), untung: d.perkiraan, kontrak: jumlah((p) => p.kontrak), selesai: d.proyek.every((p) => p.status === "selesai"), diterima: d.diterima }
+      : null;
+  const satuTempat = balik !== null && tempat.length === 1;
+
   const bagian: BagianPortal[] = [
     { id: "ringkasan", label: "Ringkasan", ikon: "hari-ini", tab: "ringkasan" },
     ...(usulan.length ? [{ id: "persetujuan", label: "Persetujuan", ikon: "ttd", jumlah: usulan.length, tab: "ringkasan" }] : []),
@@ -151,28 +158,32 @@ function Isi({ d, internal, pilih }: { d: DataInvestor; internal: boolean; pilih
             <p className="mt-1.5 text-[34px] leading-none font-semibold tracking-[-0.03em] text-teks tabular-nums sm:text-[52px]">{formatRupiah(jumlah((p) => p.kontrak))}</p>
             {bernilai.length === 1 && <p className="mt-2.5 text-isi text-teks-2">{bernilai[0].nama}</p>}
             {bernilai.length < d.proyek.length && <p className="mt-2.5 text-label text-samar">Belum termasuk proyek yang nilainya tidak ditampilkan.</p>}
-            <dl className="mt-7 grid grid-cols-2 gap-x-8 gap-y-6 border-t border-garis pt-6 text-label lg:grid-cols-4">
-              <div>
-                <dt className="text-teks-2">{labelModal(bernilai.every((p) => p.bagi?.modalDiisi))}</dt>
-                <dd className="mt-1 text-[22px] leading-tight font-semibold text-teks tabular-nums">{formatRupiahRingkas(jumlah((p) => p.bagi?.d.kebutuhan ?? p.modal))}</dd>
-                <dd className="mt-0.5 text-samar">{bernilai.every((p) => p.bagi?.modalDiisi) ? (jumlah((p) => p.bagi!.d.kebutuhan) === jumlah((p) => p.modal) ? "seluruhnya dari Anda" : "dari semua pihak") : "menurut rencana"}</dd>
-              </div>
-              <div>
-                <dt className="text-teks-2">Modal dari Anda</dt>
-                <dd className="mt-1 text-[22px] leading-tight font-semibold text-teks tabular-nums">{formatRupiahRingkas(d.totalSetoran)}</dd>
-                {d.totalSetoran !== jumlah((p) => p.modal) && <dd className="mt-0.5 text-samar">{formatRupiahRingkas(jumlah((p) => p.modal))} di proyek</dd>}
-              </div>
-              <div>
-                <dt className="text-teks-2">Perkiraan bagi hasil Anda</dt>
-                <dd className="mt-1 text-[22px] leading-tight font-semibold text-teks tabular-nums">{d.perkiraan ?? d.terkumpul ? formatRupiahRingkas((d.perkiraan ?? d.terkumpul)!) : "–"}</dd>
-                <dd className="mt-0.5 text-samar">{d.paling !== null ? `paling banyak ${formatRupiahRingkas(d.paling)}, bukan jaminan` : "bukan jaminan"}</dd>
-              </div>
-              <div>
-                <dt className="text-teks-2">Bagi hasil diterima</dt>
-                <dd className="mt-1 text-[22px] leading-tight font-semibold text-baik tabular-nums">{formatRupiahRingkas(d.diterima)}</dd>
-                <dd className="mt-0.5 text-samar">{d.berikutnya ? `berikutnya ${formatTanggalPendek(d.berikutnya.jadwal)}` : "berikutnya belum dijadwalkan"}</dd>
-              </div>
-            </dl>
+            {balik ? (
+              <UntungModal {...balik} />
+            ) : (
+              <dl className="mt-7 grid grid-cols-2 gap-x-8 gap-y-6 border-t border-garis pt-6 text-label lg:grid-cols-4">
+                <div>
+                  <dt className="text-teks-2">{labelModal(bernilai.every((p) => p.bagi?.modalDiisi))}</dt>
+                  <dd className="mt-1 text-[22px] leading-tight font-semibold text-teks tabular-nums">{formatRupiahRingkas(jumlah((p) => p.bagi?.d.kebutuhan ?? p.modal))}</dd>
+                  <dd className="mt-0.5 text-samar">{bernilai.every((p) => p.bagi?.modalDiisi) ? (jumlah((p) => p.bagi!.d.kebutuhan) === jumlah((p) => p.modal) ? "seluruhnya dari Anda" : "dari semua pihak") : "menurut rencana"}</dd>
+                </div>
+                <div>
+                  <dt className="text-teks-2">Modal dari Anda</dt>
+                  <dd className="mt-1 text-[22px] leading-tight font-semibold text-teks tabular-nums">{formatRupiahRingkas(d.totalSetoran)}</dd>
+                  {d.totalSetoran !== jumlah((p) => p.modal) && <dd className="mt-0.5 text-samar">{formatRupiahRingkas(jumlah((p) => p.modal))} di proyek</dd>}
+                </div>
+                <div>
+                  <dt className="text-teks-2">Perkiraan bagi hasil Anda</dt>
+                  <dd className="mt-1 text-[22px] leading-tight font-semibold text-teks tabular-nums">{d.perkiraan ?? d.terkumpul ? formatRupiahRingkas((d.perkiraan ?? d.terkumpul)!) : "–"}</dd>
+                  <dd className="mt-0.5 text-samar">{d.paling !== null ? `hingga ${formatRupiahRingkas(d.paling)}, bukan jaminan` : "bukan jaminan"}</dd>
+                </div>
+                <div>
+                  <dt className="text-teks-2">Bagi hasil diterima</dt>
+                  <dd className="mt-1 text-[22px] leading-tight font-semibold text-baik tabular-nums">{formatRupiahRingkas(d.diterima)}</dd>
+                  <dd className="mt-0.5 text-samar">{d.berikutnya ? `berikutnya ${formatTanggalPendek(d.berikutnya.jadwal)}` : "berikutnya belum dijadwalkan"}</dd>
+                </div>
+              </dl>
+            )}
           </>
         ) : (
           <div className="grid gap-x-12 gap-y-7 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
@@ -193,8 +204,8 @@ function Isi({ d, internal, pilih }: { d: DataInvestor; internal: boolean; pilih
           </div>
         )}
 
-        {tempat.length > 0 && bernilai.length > 0 && <h2 className="mt-8 text-label text-teks-2">Penempatan modal Anda</h2>}
-        {tempat.length === 0 ? (
+        {tempat.length > 0 && bernilai.length > 0 && !satuTempat && <h2 className="mt-8 text-label text-teks-2">Penempatan modal Anda</h2>}
+        {satuTempat ? null : tempat.length === 0 ? (
           <p className="mt-7 text-label text-teks-2">Setoran Anda tampil di sini setelah disetujui perusahaan.</p>
         ) : (
           <>
@@ -324,7 +335,7 @@ function Isi({ d, internal, pilih }: { d: DataInvestor; internal: boolean; pilih
 
       <div id="proyek" data-kel="proyek" className="scroll-mt-24 space-y-5">
         {d.proyek.length > 1 && <Saring label="Pilih proyek" aktif={pilih?.id ?? ""} item={d.proyek.map((p) => ({ id: p.id, label: p.nama, href: tautan(p.id) }))} />}
-        {pilih ? <Proyek p={pilih} persen={["laba_proyek", "maks_modal"].includes(d.perjanjian.skema) ? d.perjanjian.persen : null} /> : (
+        {pilih ? <Proyek p={pilih} maksModal={d.perjanjian.skema === "maks_modal"} persen={["laba_proyek", "maks_modal"].includes(d.perjanjian.skema) ? d.perjanjian.persen : null} /> : (
           <section className="kartu p-6">
             <Kosong>Modal Anda belum ditempatkan di proyek tertentu.</Kosong>
           </section>
@@ -493,7 +504,81 @@ function Banding({ label, rencana, nyata, maks }: { label: string; rencana: numb
   );
 }
 
-function Proyek({ p, persen }: { p: ProyekInvestor; persen: number | null }) {
+const persenDari = (untung: number, dasar: number) => persenTeks(Math.round((untung / dasar) * 1000) / 10);
+
+/** Modal, untung, dan jumlah yang kembali, dengan batang pada skala yang sama. */
+function UntungModal({ modal, untung, kontrak, selesai, diterima }: { modal: number; untung: number; kontrak: number; selesai: boolean; diterima: number }) {
+  const isi = [
+    { label: "Modal Anda", nilai: modal, warna: "text-teks" },
+    { label: selesai ? "Untung Anda" : "Perkiraan untung Anda", nilai: untung, warna: "text-baik" },
+    { label: selesai ? "Modal dan untung" : "Perkiraan kembali ke Anda", nilai: modal + untung, warna: "text-teks" },
+  ];
+  return (
+    <div className="mt-7 border-t border-garis pt-6">
+      <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-3">
+        {isi.map((x) => (
+          <div key={x.label}>
+            <dt className="text-label text-teks-2">{x.label}</dt>
+            <dd className={`mt-1 text-[28px] leading-tight font-semibold tracking-[-0.02em] tabular-nums ${x.warna}`}>{formatRupiahRingkas(x.nilai)}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-6 flex h-3 gap-[2px] overflow-hidden rounded-[4px]" role="img" aria-label={`Modal ${formatRupiah(modal)} ditambah untung ${formatRupiah(untung)}`}>
+        <span className="bg-aksen" style={{ flexGrow: modal, flexBasis: 0 }} />
+        <span className="bg-baik" style={{ flexGrow: untung, flexBasis: 0 }} />
+      </div>
+      <p className="mt-4 text-isi text-pretty text-teks">
+        Untung <span className="font-semibold">{persenDari(untung, modal)} dari modal disetor</span>, setara <span className="font-semibold">{persenDari(untung, kontrak)} dari nilai proyek</span>.
+      </p>
+      <p className="mt-1 text-label text-pretty text-samar">
+        {selesai ? "" : "Perkiraan, bukan jaminan. "}
+        {diterima > 0 ? `Sudah diterima ${formatRupiahRingkas(diterima)}.` : ""}
+      </p>
+    </div>
+  );
+}
+
+/** Pembagian untung untuk perjanjian yang dihitung dari modal: bagian investor lebih dulu, lalu Magflow. */
+function PembagianModal({ p, bagi }: { p: ProyekInvestor; bagi: NonNullable<ProyekInvestor["bagi"]> }) {
+  const naik = Math.max(0, (bagi.d.labaRencana ?? 0) - (bagi.d.laba ?? 0));
+  const tetap = p.bagianSekarang !== null && p.bagianSekarang === p.bagianRencana;
+  const urut = [...bagi.d.baris].sort((a, b) => Number(b.nama === "Anda") - Number(a.nama === "Anda"));
+  return (
+    <>
+      {naik > 0 && (
+        <div className={`mb-6 rounded-lg px-4 py-3 text-isi text-teks ${tetap ? "bg-lembut-baik" : "bg-lembut-waspada"}`}>
+          <p className="font-semibold">{tetap ? "Biaya proyek naik, untung Anda tetap." : "Untung proyek tidak cukup untuk jatah penuh Anda."}</p>
+          <p className="mt-0.5 text-label text-teks-2">
+            {tetap ? `Kenaikan ${formatRupiahRingkas(naik)} ditanggung Magflow dari untungnya sendiri.` : `Biaya naik ${formatRupiahRingkas(naik)} dari rencana. Kenaikannya sudah ditanggung Magflow lebih dulu.`}
+          </p>
+        </div>
+      )}
+      <ul className="divide-y divide-garis">
+        {urut.map((b, i) => {
+          const anda = b.nama === "Anda";
+          return (
+            <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1 py-4 first:pt-0">
+              <div className="min-w-0">
+                <p className="text-isi font-medium text-teks">{anda ? "Untuk Anda" : b.nama === "Magflow" ? "Untuk Magflow" : b.nama}</p>
+                <p className="mt-0.5 text-label text-pretty text-samar">
+                  {anda ? (b.laba && b.modal ? `${persenDari(b.laba, b.modal)} dari modal disetor, ${persenDari(b.laba, bagi.kontrak)} dari nilai proyek` : "Belum bisa dihitung") : b.ket}
+                </p>
+              </div>
+              <p className={`font-semibold tabular-nums ${anda ? "text-[28px] leading-tight tracking-[-0.02em] text-baik" : "text-isi-lg text-teks"}`}>{b.laba === null ? "–" : formatRupiah(b.laba)}</p>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 border-t border-garis pt-4 text-label text-pretty text-samar">
+        {bagi.d.laba === null
+          ? "Untung belum bisa diperkirakan karena nilai kontrak atau rencana biaya belum diisi."
+          : `${bagi.selesai ? "Untung" : "Perkiraan untung"} proyek ${formatRupiah(bagi.d.laba)}: nilai proyek ${formatRupiahRingkas(bagi.kontrak)} dikurangi semua biaya.${bagi.selesai ? "" : " Perkiraan, bukan jaminan."}`}
+      </p>
+    </>
+  );
+}
+
+function Proyek({ p, persen, maksModal }: { p: ProyekInvestor; persen: number | null; maksModal: boolean }) {
   const utama = p.foto[0];
   const maks = Math.max(1, ...p.biaya.map((b) => Math.max(b.rencana, b.terpakai)));
   const lunas = p.tagihan.filter((t) => t.status === "lunas").reduce((a, t) => a + (t.nominal ?? 0), 0);
@@ -568,7 +653,12 @@ function Proyek({ p, persen }: { p: ProyekInvestor; persen: number | null }) {
         )}
       </section>
 
-      {p.bagi && (
+      {p.bagi && maksModal && (
+        <Bagian kel="proyek" judul={p.bagi.selesai ? "Untung dari proyek ini" : "Perkiraan untung dari proyek ini"}>
+          <PembagianModal p={p} bagi={p.bagi} />
+        </Bagian>
+      )}
+      {p.bagi && !maksModal && (
         <Bagian kel="proyek" judul="Untung proyek dan pembagiannya" keterangan={p.bagi.d.baris.some((b) => b.pihak === "pekerja") ? "Berapa untuk Magflow, untuk Anda, dan untuk pekerja." : "Berapa untuk Magflow dan untuk Anda."}>
           <div className="mb-7 space-y-5">
             <AngkaLaba kontrak={p.bagi.kontrak} modalDiisi={p.bagi.modalDiisi} modal={p.bagi.d.kebutuhan} labaRencana={p.bagi.d.labaRencana} laba={p.bagi.d.laba} selesai={p.bagi.selesai} />
@@ -663,7 +753,7 @@ function Hasil({ d }: { d: DataInvestor }) {
         <div>
           <dt className="text-label text-samar">{d.perjanjian.skema === "tetap_tahunan" ? "Terkumpul, belum dibayar" : "Perkiraan total saat proyek selesai"}</dt>
           <dd className="mt-1 text-[22px] font-semibold text-teks tabular-nums">{perkiraan === null ? "Belum bisa dihitung" : formatRupiahRingkas(perkiraan)}</dd>
-          {d.perkiraan !== null && <dd className="text-label text-teks-2">bukan jaminan, mengikuti laba proyek</dd>}
+          {d.perkiraan !== null && <dd className="text-label text-teks-2">{d.perjanjian.skema === "maks_modal" ? "perkiraan, bukan jaminan" : "bukan jaminan, mengikuti laba proyek"}</dd>}
         </div>
       </dl>
       {d.bagiHasil.length > 0 && (

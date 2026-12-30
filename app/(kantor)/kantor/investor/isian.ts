@@ -13,7 +13,7 @@ export function isianPerjanjian(b: Partial<Record<"nomor" | "tanggal" | "skema" 
       bawaan: b.skema,
       opsi: [
         { nilai: "laba_proyek", label: "Persen dari laba proyek" },
-        { nilai: "maks_modal", label: "Paling banyak persen dari modal" },
+        { nilai: "maks_modal", label: "Hingga sekian persen dari modal" },
         { nilai: "tetap_tahunan", label: "Persen tetap per tahun dari modal" },
         { nilai: "lainnya", label: "Ketentuan lain" },
       ],

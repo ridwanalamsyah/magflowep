@@ -536,5 +536,11 @@ export const MIGRASI: readonly { id: string; sql: readonly string[] }[] = [
       "UPDATE dana_operasional SET realisasi = 45000000 WHERE id = 'c0620000-2026-4000-8000-000000000366' AND realisasi = 75000000;",
       "UPDATE investors SET persen = 30, persen_pekerja = 0, persen_dari = 'modal', ketentuan = 'Modal proyek Rp1 miliar seluruhnya dari investor. Magflow mengerjakan proyek. Untung investor paling banyak 30% dari modal yang disetor, yaitu Rp300 juta. Bila biaya proyek naik dari rencana, kenaikannya mengurangi untung investor. Sisa untung proyek milik Magflow. Modal kembali setelah proyek selesai dan pembayaran klien diterima.' WHERE id = 'c0620000-2026-4000-8000-000000000003' AND persen = 20;"
     ]
+  },
+  {
+    "id": "0028_isi_biaya_naik_ditanggung",
+    "sql": [
+      "UPDATE investors SET ketentuan = 'Modal proyek Rp1 miliar seluruhnya dari investor. Magflow mengerjakan proyek. Untung investor hingga 30% dari modal yang disetor, yaitu Rp300 juta atau 10% dari nilai proyek. Bila biaya proyek naik dari rencana, Magflow menanggungnya lebih dulu dari untungnya sendiri. Sisa untung proyek milik Magflow. Modal kembali setelah proyek selesai dan pembayaran klien diterima.' WHERE id = 'c0620000-2026-4000-8000-000000000003' AND persen_dari = 'modal' AND ketentuan LIKE '%kenaikannya mengurangi untung investor%';"
+    ]
   }
 ];

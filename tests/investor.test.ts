@@ -75,15 +75,16 @@ test("modal penuh dari investor: Magflow tanpa modal tetap menerima 60% untung",
   assert.deepEqual(h.baris.map((b) => [b.modal, b.persenModal, b.labaRencana, b.laba]), [[0, 0, 180, 120], [1000, 100, 60, 40], [null, null, 60, 40]]);
 });
 
-test("paling banyak 30% dari modal: kenaikan biaya mengurangi bagian investor, sisanya milik Magflow", () => {
+test("hingga 30% dari modal: kenaikan biaya ditanggung Magflow, bagian investor tetap", () => {
   const x = { id: "A", nama: "A", modal: 1000, skema: "maks_modal" as const, persen: 30, persenPekerja: 0 };
   const h = susunBagiProyek({ kebutuhan: 1000, labaRencana: 2000, laba: 1900, pendana: [x] });
-  assert.deepEqual(h.baris.map((b) => [b.pihak, b.labaRencana, b.laba]), [["perusahaan", 1700, 1700], ["investor", 300, 200]]);
+  assert.deepEqual(h.baris.map((b) => [b.pihak, b.labaRencana, b.laba]), [["perusahaan", 1700, 1600], ["investor", 300, 300]]);
   assert.equal(h.lebih, false);
-  const o = { labaRencana: 2000, modal: 1000, persen: 30, porsi: 1 };
-  assert.equal(bagianMaksModal({ ...o, laba: 2500 }), 300, "untung lebih besar tidak menaikkan batas");
-  assert.equal(bagianMaksModal({ ...o, laba: 1500 }), 0, "tidak pernah minus");
-  assert.equal(bagianMaksModal({ ...o, labaRencana: 100, laba: 100 }), 100, "tidak melebihi laba proyek");
+  const o = { modal: 1000, persen: 30 };
+  assert.equal(bagianMaksModal({ ...o, laba: 100 }), 100, "tidak melebihi laba proyek");
+  assert.equal(bagianMaksModal({ ...o, laba: -50 }), 0, "tidak pernah minus");
   assert.equal(bagianMaksModal({ ...o, laba: null }), null);
-  assert.equal(bagianMaksModal({ ...o, laba: 1900, modal: 400, porsi: 0.4 }), 80, "kenaikan ditanggung sesuai porsi modal");
+  const dua = susunBagiProyek({ kebutuhan: 2000, laba: 300, pendana: [x, { ...x, id: "B" }] });
+  assert.deepEqual(dua.baris.map((b) => b.laba), [0, 150, 150], "laba kurang dibagi sebanding");
+  assert.equal(dua.lebih, false);
 });

@@ -166,12 +166,11 @@ async function muatProyek(ctx: Konteks, id: string, modal: number, tampilNilai: 
   );
   const lengkap = tampilNilai && sampai === hariIniWib() ? await muatBagiProyek(db, id, biaya) : null;
   const milikSaya = lengkap?.d.baris.find((b) => b.id === investorId);
-  const modalProyek = biaya.modalDisetor ?? biaya.totalRab;
   const bagian = (l: number | null, kunci: "laba" | "labaRencana") => {
     if (bagi.persen === null) return null;
     if (bagi.skema === "laba_proyek") return bagianLaba(l, bagi.persen);
     if (bagi.skema !== "maks_modal") return null;
-    return milikSaya ? milikSaya[kunci] : bagianMaksModal({ laba: l, labaRencana: laba.rencana, modal, persen: bagi.persen, porsi: modalProyek ? modal / modalProyek : 1 });
+    return milikSaya ? milikSaya[kunci] : bagianMaksModal({ laba: l, modal, persen: bagi.persen });
   };
   return {
     id,
@@ -211,7 +210,7 @@ function susunPerhatian(proyek: ProyekInvestor[], sampai: string) {
     else if (p.jadwal && p.jadwal.rencana - p.jadwal.realisasi >= 5)
       hasil.push({ proyek: p.nama, judul: "Tertinggal dari jadwal", isi: `Selesai ${p.jadwal.realisasi}%, seharusnya ${p.jadwal.rencana}%.` });
     const lebih = p.biaya.filter((k) => k.rencana > 0 && k.terpakai > k.rencana);
-    if (lebih.length) hasil.push({ proyek: p.nama, judul: "Biaya melebihi rencana", isi: `${lebih.map((k) => `${k.label} ${Math.round((k.terpakai / k.rencana - 1) * 100)}% di atas rencana`).join(", ")}.` });
+    if (lebih.length) hasil.push({ proyek: p.nama, judul: "Biaya melebihi rencana", isi: `${lebih.map((k) => `${k.label} ${Math.round((k.terpakai / k.rencana - 1) * 100)}% di atas rencana`).join(", ")}.${p.bagi?.d.baris.some((b) => b.id && b.bagian) && p.bagianSekarang !== null && p.bagianSekarang === p.bagianRencana ? " Ditanggung Magflow, untung Anda tidak berubah." : ""}` });
     const telat = sampai === hariIniWib() ? p.tagihan.filter((t) => t.status === "lewat_tempo").length : 0;
     if (telat) hasil.push({ proyek: p.nama, judul: "Pembayaran klien terlambat", isi: `${telat} tagihan sudah lewat jatuh tempo.` });
   }

@@ -93,7 +93,7 @@ export default async function DetailInvestor({ params }: { params: Promise<{ id:
               label={d.perjanjian.skema === "tetap_tahunan" ? "Terkumpul, belum dibayar" : "Perkiraan bagi hasil"}
               nilai={d.perkiraan ?? d.terkumpul ? formatRupiahRingkas((d.perkiraan ?? d.terkumpul)!) : "–"}
               ikon="kalender"
-              ket={d.perkiraan === null ? (["laba_proyek", "maks_modal"].includes(d.perjanjian.skema) ? "perlu rencana biaya proyek" : undefined) : d.paling !== null ? `paling banyak ${formatRupiahRingkas(d.paling)}` : undefined}
+              ket={d.perkiraan === null ? (["laba_proyek", "maks_modal"].includes(d.perjanjian.skema) ? "perlu rencana biaya proyek" : undefined) : d.paling !== null ? `hingga ${formatRupiahRingkas(d.paling)}` : undefined}
             />
           </>
         }

@@ -27,7 +27,7 @@ export const persenTeks = (p: number) => `${p.toLocaleString("id-ID", { maximumF
 export function kalimatBagiHasil(i: { skema: SkemaBagi; persen: number | null; periode: PeriodeBagi }): string {
   const kapan = `dibayar ${LABEL_PERIODE[i.periode]}`;
   if (i.skema === "laba_proyek") return `${persenTeks(i.persen ?? 0)} dari laba proyek yang didanai, ${kapan}`;
-  if (i.skema === "maks_modal") return `Paling banyak ${persenTeks(i.persen ?? 0)} dari modal yang disetor, ${kapan}`;
+  if (i.skema === "maks_modal") return `Hingga ${persenTeks(i.persen ?? 0)} dari modal yang disetor, ${kapan}`;
   if (i.skema === "tetap_tahunan") return `${persenTeks(i.persen ?? 0)} per tahun dari modal, ${kapan}`;
   return `Mengikuti ketentuan di perjanjian, ${kapan}`;
 }
@@ -85,13 +85,14 @@ export function hasilTetap(setoran: { tanggal: string; nominal: number }[], pers
 export const bagianLaba = (laba: number | null, persen: number): number | null => (laba === null ? null : Math.max(0, Math.round((laba * persen) / 100)));
 
 /**
- * Bagian investor yang dibatasi persen dari modalnya. Biaya yang naik dari rencana mengurangi bagian ini
- * sebesar porsi modalnya, dan hasilnya tidak pernah melebihi laba proyek.
+ * Bagian investor yang dibatasi persen dari modalnya. Kenaikan biaya ditanggung perusahaan lebih dulu, jadi
+ * bagian ini baru turun bila laba proyek tidak cukup untuk `semua` jatah serupa; saat itu dibagi sebanding.
  */
-export function bagianMaksModal(o: { laba: number | null; labaRencana: number | null; modal: number; persen: number; porsi: number }): number | null {
+export function bagianMaksModal(o: { laba: number | null; modal: number; persen: number; semua?: number }): number | null {
   if (o.laba === null) return null;
-  const naik = o.labaRencana === null ? 0 : Math.max(0, o.labaRencana - o.laba);
-  return Math.max(0, Math.min(o.laba, Math.round((o.modal * o.persen) / 100 - naik * Math.min(1, o.porsi))));
+  const penuh = Math.round((o.modal * o.persen) / 100);
+  const semua = Math.max(penuh, o.semua ?? penuh);
+  return o.laba >= semua ? penuh : Math.max(0, Math.floor((o.laba * penuh) / semua));
 }
 
 export interface PendanaProyek {
@@ -141,9 +142,10 @@ export function susunBagiProyek(o: { kebutuhan: number; labaRencana?: number | n
   const labaRencana = o.labaRencana ?? null;
   const baris: BarisBagi[] = [];
   let pekerja = 0;
+  const semua = o.pendana.reduce((a, x) => a + (x.skema === "maks_modal" && x.persen !== null ? Math.round((x.modal * x.persen) / 100) : 0), 0);
   for (const x of o.pendana) {
     if (x.skema === "maks_modal" && x.persen !== null) {
-      const hitung = (l: number | null) => bagianMaksModal({ laba: l, labaRencana, modal: x.modal, persen: x.persen!, porsi: kebutuhan ? x.modal / kebutuhan : 1 });
+      const hitung = (l: number | null) => bagianMaksModal({ laba: l, modal: x.modal, persen: x.persen!, semua });
       const dapat = hitung(o.laba);
       baris.push({
         id: x.id,
@@ -152,10 +154,10 @@ export function susunBagiProyek(o: { kebutuhan: number; labaRencana?: number | n
         modal: x.modal,
         persenModal: persenModal(x.modal),
         persenLaba: dapat !== null && o.laba! > 0 ? bulat2((dapat / o.laba!) * 100) : null,
-        bagian: `Paling banyak ${persenTeks(x.persen)} dari modal`,
+        bagian: `Hingga ${persenTeks(x.persen)} dari modal`,
         labaRencana: hitung(labaRencana),
         laba: dapat,
-        ket: "Berkurang bila biaya proyek naik",
+        ket: "Tetap penuh selama untung proyek cukup",
       });
       continue;
     }
@@ -186,7 +188,7 @@ export function susunBagiProyek(o: { kebutuhan: number; labaRencana?: number | n
     ...(o.pendana.some((x) => x.skema === "maks_modal") ? { bagian: "Sisa untung" } : {}),
     labaRencana: sisaLaba(labaRencana, "labaRencana"),
     laba: sisaLaba(o.laba, "laba"),
-    ...(kebutuhan !== null && investor === kebutuhan ? { ket: "Mengerjakan proyek, modal seluruhnya dari investor" } : {}),
+    ...(semua ? { ket: "Mengerjakan proyek dan menanggung kenaikan biaya" } : kebutuhan !== null && investor === kebutuhan ? { ket: "Mengerjakan proyek, modal seluruhnya dari investor" } : {}),
   });
   return { baris, kebutuhan, labaRencana, laba: o.laba, lebih: terpakai > 100 };
 }
