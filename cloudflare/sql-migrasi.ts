@@ -337,5 +337,12 @@ export const MIGRASI: readonly { id: string; sql: readonly string[] }[] = [
       "UPDATE payroll_lines SET bonus = bonus + 12000000, bersih = bersih + 12000000, catatan = 'Bonus laba proyek MEP-2026-013, 30 hari kerja' WHERE employee_id = '00000000-0000-0000-0000-000000000011' AND period_id = (SELECT id FROM payroll_periods WHERE bulan = '2026-12-01') AND EXISTS (SELECT 1 FROM projects WHERE id = 'c0640000-2026-4000-8000-000000000001') AND EXISTS (SELECT 1 FROM employees WHERE id = '00000000-0000-0000-0000-000000000011' AND nama = 'Fikri Ramadhan') AND EXISTS (SELECT 1 FROM payroll_periods WHERE bulan = '2026-12-01' AND status = 'direkap');",
       "INSERT INTO payroll_lines (id, period_id, employee_id, bonus, bersih, catatan) SELECT 'c0640000-2026-4000-8000-000000000711', (SELECT id FROM payroll_periods WHERE bulan = '2026-12-01'), '00000000-0000-0000-0000-000000000011', 12000000, 12000000, 'Bonus laba proyek MEP-2026-013, 30 hari kerja' WHERE EXISTS (SELECT 1 FROM projects WHERE id = 'c0640000-2026-4000-8000-000000000001') AND EXISTS (SELECT 1 FROM employees WHERE id = '00000000-0000-0000-0000-000000000011' AND nama = 'Fikri Ramadhan') AND EXISTS (SELECT 1 FROM payroll_periods WHERE bulan = '2026-12-01' AND status = 'direkap') AND NOT EXISTS (SELECT 1 FROM payroll_lines WHERE employee_id = '00000000-0000-0000-0000-000000000011' AND period_id = (SELECT id FROM payroll_periods WHERE bulan = '2026-12-01'));"
     ]
+  },
+  {
+    "id": "0021_bagian_pekerja",
+    "sql": [
+      "ALTER TABLE investors ADD COLUMN persen_pekerja REAL NOT NULL DEFAULT 0 CHECK (persen_pekerja >= 0 AND persen_pekerja < 100);",
+      "UPDATE investors SET persen_pekerja = 20 WHERE id = 'c0640000-2026-4000-8000-000000000003' AND skema = 'laba_proyek' AND persen = 20;"
+    ]
   }
 ];

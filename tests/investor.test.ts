@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bagianLaba, hasilTetap, kalimatBagiHasil, perkiraanLaba, posisiModal } from "../lib/investor.ts";
+import { bagianLaba, hasilTetap, kalimatBagiHasil, perkiraanLaba, posisiModal, susunBagiProyek } from "../lib/investor.ts";
 
 test("posisi modal mengikuti perpindahan dan totalnya tetap", () => {
   const m = posisiModal([{ project_id: "A", nominal: 500 }, { project_id: null, nominal: 200 }], [{ dari_project: "A", ke_project: "B", nominal: 500 }, { dari_project: null, ke_project: "B", nominal: 50 }]);
@@ -33,4 +33,27 @@ test("kalimat perjanjian menyebut persen, dasar, dan waktu bayar yang benar", ()
   assert.equal(kalimatBagiHasil({ skema: "laba_proyek", persen: 12.5, periode: "triwulan" }), "12,5% dari laba proyek yang didanai, dibayar setiap tiga bulan");
   assert.equal(kalimatBagiHasil({ skema: "tetap_tahunan", persen: 10, periode: "akhir_proyek" }), "10% per tahun dari modal, dibayar setelah proyek selesai");
   assert.equal(kalimatBagiHasil({ skema: "lainnya", persen: null, periode: "bulanan" }), "Mengikuti ketentuan di perjanjian, dibayar setiap bulan");
+});
+
+test("modal 300 dan 200, laba 60 banding 40, separuh jatah investor untuk pekerja", () => {
+  const h = susunBagiProyek({ kebutuhan: 500, laba: 500, pendana: [{ nama: "A", modal: 200, skema: "laba_proyek", persen: 20, persenPekerja: 20 }] });
+  assert.deepEqual(h.baris.map((b) => [b.pihak, b.modal, b.persenModal, b.persenLaba, b.laba]), [
+    ["perusahaan", 300, 60, 60, 300],
+    ["investor", 200, 40, 20, 100],
+    ["pekerja", null, null, 20, 100],
+  ]);
+  assert.equal(h.lebih, false);
+});
+
+test("pembagian laba selalu habis, dan rugi tidak dibagi", () => {
+  const pendana = [
+    { nama: "A", modal: 100, skema: "laba_proyek" as const, persen: 33.33, persenPekerja: 11.11 },
+    { nama: "B", modal: 50, skema: "tetap_tahunan" as const, persen: 10, persenPekerja: 0 },
+  ];
+  const h = susunBagiProyek({ kebutuhan: 1000, laba: 1001, pendana });
+  assert.equal(h.baris.reduce((a, b) => a + (b.laba ?? 0), 0), 1001);
+  assert.equal(h.baris.reduce((a, b) => a + (b.modal ?? 0), 0), 1000);
+  assert.ok(susunBagiProyek({ kebutuhan: 1000, laba: -5, pendana }).baris.every((b) => !b.laba));
+  assert.equal(susunBagiProyek({ kebutuhan: 0, laba: null, pendana }).baris[0].modal, null);
+  assert.equal(susunBagiProyek({ kebutuhan: 10, laba: 10, pendana: [{ ...pendana[0], persen: 80, persenPekerja: 30 }] }).lebih, true);
 });

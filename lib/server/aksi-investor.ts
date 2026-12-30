@@ -29,11 +29,20 @@ const persen = z
   .transform((v) => (v === null || v === undefined || v === "" ? null : Number(String(v).replace(",", "."))))
   .refine((v) => v === null || (v > 0 && v <= 100), "Persen harus antara 0 dan 100.");
 
+/** Kosong atau 0 berarti tidak ada bagian laba untuk pekerja. */
+const persenPekerja = z
+  .union([z.number(), z.string()])
+  .optional()
+  .nullable()
+  .transform((v) => (v === null || v === undefined || v === "" ? 0 : Number(String(v).replace(",", "."))))
+  .refine((v) => v >= 0 && v < 100, "Persen untuk pekerja harus antara 0 dan 100.");
+
 const perjanjian = {
   nomorPerjanjian: teks(80),
   tanggalPerjanjian: tanggal,
   skema: z.enum(["laba_proyek", "tetap_tahunan", "lainnya"]),
   persen,
+  persenPekerja,
   periode: z.enum(["bulanan", "triwulan", "semester", "tahunan", "akhir_proyek"]),
   ketentuan: opsi(1500),
 };
@@ -132,8 +141,10 @@ const SQL_SISA_UMUM = `((SELECT COALESCE(SUM(nominal), 0) FROM investor_allocati
   - (SELECT COALESCE(SUM(nominal), 0) FROM investor_moves WHERE status = 'selesai' AND dari_project IS NULL)
   - (SELECT COALESCE(SUM(nominal), 0) FROM investor_fund_use))`;
 
-function periksaPerjanjian(d: { skema: string; persen: number | null; ketentuan?: string | null }) {
+function periksaPerjanjian(d: { skema: string; persen: number | null; persenPekerja: number; ketentuan?: string | null }) {
   if (d.skema !== "lainnya" && d.persen === null) throw new GalatApi(422, "Isi persen bagi hasilnya.", "isian_tidak_lengkap");
+  if (d.persenPekerja && d.skema !== "laba_proyek") throw new GalatApi(422, "Bagian pekerja hanya berlaku untuk bagi hasil dari laba proyek.", "data_tidak_valid");
+  if ((d.persen ?? 0) + d.persenPekerja > 100) throw new GalatApi(422, "Bagian investor dan pekerja tidak boleh lebih dari 100% laba.", "data_tidak_valid");
   if (d.skema === "lainnya" && !d.ketentuan) throw new GalatApi(422, "Tulis ketentuan bagi hasilnya.", "isian_tidak_lengkap");
 }
 /**
@@ -148,6 +159,7 @@ const barisPerjanjian = (d: Omit<D<"investor_ubah">, "id">) => ({
   tanggal_perjanjian: d.tanggalPerjanjian,
   skema: d.skema,
   persen: d.skema === "lainnya" ? null : d.persen,
+  persen_pekerja: d.persenPekerja,
   periode: d.periode,
   ketentuan: d.ketentuan || null,
 });

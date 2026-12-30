@@ -19,7 +19,7 @@ export const LABEL_KELOMPOK_UMUM: Record<string, string> = {
   lainnya: "Lainnya",
 };
 
-const persenTeks = (p: number) => `${p.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
+export const persenTeks = (p: number) => `${p.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
 
 export function kalimatBagiHasil(i: { skema: SkemaBagi; persen: number | null; periode: PeriodeBagi }): string {
   const kapan = `dibayar ${LABEL_PERIODE[i.periode]}`;
@@ -79,3 +79,68 @@ export function hasilTetap(setoran: { tanggal: string; nominal: number }[], pers
 
 /** Bagian investor dari laba; rugi tidak menjadi tagihan ke investor. */
 export const bagianLaba = (laba: number | null, persen: number): number | null => (laba === null ? null : Math.max(0, Math.round((laba * persen) / 100)));
+
+export interface PendanaProyek {
+  nama: string;
+  modal: number;
+  skema: SkemaBagi;
+  /** Persen dari laba yang diterima bersih oleh investor. */
+  persen: number | null;
+  /** Persen dari laba yang diambil dari bagian investor untuk bonus pekerja. */
+  persenPekerja: number;
+}
+export interface BarisBagi {
+  pihak: "perusahaan" | "investor" | "pekerja";
+  nama: string;
+  modal: number | null;
+  persenModal: number | null;
+  persenLaba: number | null;
+  laba: number | null;
+  ket?: string;
+}
+export interface BagiProyek {
+  baris: BarisBagi[];
+  kebutuhan: number | null;
+  laba: number | null;
+  /** Jatah semua investor dan pekerja lebih dari 100% laba, jadi perjanjiannya perlu diperiksa. */
+  lebih: boolean;
+}
+
+const bulat2 = (x: number) => Math.round(x * 100) / 100;
+
+/**
+ * Siapa menanggung modal dan siapa menerima laba di satu proyek. Modal perusahaan adalah kebutuhan biaya
+ * dikurangi modal investor; laba perusahaan adalah sisa setelah jatah investor dan pekerja.
+ */
+export function susunBagiProyek(o: { kebutuhan: number; laba: number | null; pendana: PendanaProyek[] }): BagiProyek {
+  const investor = o.pendana.reduce((a, x) => a + x.modal, 0);
+  const kebutuhan = o.kebutuhan > 0 ? Math.max(o.kebutuhan, investor) : null;
+  const persenModal = (x: number) => (kebutuhan ? bulat2((x / kebutuhan) * 100) : null);
+  const baris: BarisBagi[] = [];
+  let pekerja = 0;
+  for (const x of o.pendana) {
+    const dariLaba = x.skema === "laba_proyek" && x.persen !== null;
+    const jatah = dariLaba ? x.persenPekerja : 0;
+    pekerja += jatah;
+    baris.push({
+      pihak: "investor",
+      nama: x.nama,
+      modal: x.modal,
+      persenModal: persenModal(x.modal),
+      persenLaba: dariLaba ? x.persen : null,
+      laba: dariLaba ? bagianLaba(o.laba, x.persen!) : null,
+      ket: !dariLaba ? "Dibayar menurut perjanjian, bukan dari persen laba" : jatah ? `Jatah ${persenTeks(x.persen! + jatah)}, lalu ${persenTeks(jatah)} diberikan ke pekerja` : undefined,
+    });
+  }
+  if (pekerja) baris.push({ pihak: "pekerja", nama: "Bonus pekerja", modal: null, persenModal: null, persenLaba: bulat2(pekerja), laba: bagianLaba(o.laba, pekerja), ket: "Diambil dari jatah investor" });
+  const terpakai = bulat2(baris.reduce((a, b) => a + (b.persenLaba ?? 0), 0));
+  baris.unshift({
+    pihak: "perusahaan",
+    nama: "Magflow",
+    modal: kebutuhan === null ? null : kebutuhan - investor,
+    persenModal: kebutuhan === null ? null : bulat2(100 - (persenModal(investor) ?? 0)),
+    persenLaba: Math.max(0, bulat2(100 - terpakai)),
+    laba: o.laba === null ? null : Math.max(0, Math.max(0, o.laba) - baris.reduce((a, b) => a + (b.laba ?? 0), 0)),
+  });
+  return { baris, kebutuhan, laba: o.laba, lebih: terpakai > 100 };
+}

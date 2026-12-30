@@ -2,13 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
 import { FormSandi } from "@/components/kantor/form-sandi";
+import { ModalDanBagiHasil } from "@/components/kantor/bagi-hasil";
 import { UnggahBerkas } from "@/components/kantor/unggah-berkas";
 import { Angka, Bagian, Kepala, Kosong, Lencana, Sel, Sub, Tabel, TanpaAkses, type Nada } from "@/components/kantor/ui";
 import { formatRupiah, formatRupiahRingkas, formatTanggalPendek } from "@/lib/format";
 import { kalimatBagiHasil } from "@/lib/investor";
 import { konteksKantor, punyaGlobal } from "@/lib/server/kantor";
 import { GalatApi } from "@/lib/server/konteks";
-import { hariIniWib, muatInvestor } from "@/lib/server/investor";
+import { hariIniWib, muatBagiProyek, muatInvestor } from "@/lib/server/investor";
 import { isianPerjanjian } from "../isian";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,7 @@ export default async function DetailInvestor({ params }: { params: Promise<{ id:
     ctx.admin.from("investors").select("employees(auth_user_id, no_hp)").eq("id", id).maybeSingle(),
   ]);
   if (!d) notFound();
+  const bagi = (await Promise.all(d.proyek.map(async (p) => ({ p, b: await muatBagiProyek(ctx.admin, p.id) })))).filter((x) => x.b);
   // Modal sendiri diputuskan direktur lain; server menolaknya juga.
   const sendiri = d.employeeId === ctx.pegawai.id;
   const direktur = punyaDirektur && !sendiri;
@@ -103,6 +105,9 @@ export default async function DetailInvestor({ params }: { params: Promise<{ id:
             {punyaDirektur && " Kalau direkturnya baru satu, tambahkan orang kedua, misalnya komisaris, di Akun dan akses."}
           </p>
         )}
+        {bagi.map(({ p, b }) => (
+          <ModalDanBagiHasil key={p.id} d={b!.d} selesai={b!.selesai} judul={bagi.length > 1 ? `Modal dan bagi hasil, ${p.nama}` : undefined} />
+        ))}
         <Bagian judul="Setoran" rapat>
           {d.setoran.length > 0 && (
             <div className="px-5">
@@ -320,6 +325,7 @@ export default async function DetailInvestor({ params }: { params: Promise<{ id:
                     tanggal: d.perjanjian.tanggal,
                     skema: d.perjanjian.skema,
                     persen: d.perjanjian.persen === null ? "" : String(d.perjanjian.persen).replace(".", ","),
+                    persenPekerja: d.perjanjian.persenPekerja ? String(d.perjanjian.persenPekerja).replace(".", ",") : "",
                     periode: d.perjanjian.periode,
                     ketentuan: d.perjanjian.ketentuan ?? "",
                   })}

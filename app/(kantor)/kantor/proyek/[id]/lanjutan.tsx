@@ -7,7 +7,9 @@ import { UnggahBerkas } from "@/components/kantor/unggah-berkas";
 import { TombolUnduh } from "@/components/kantor/unduh";
 import { formatPersen, formatRupiah, formatRupiahRingkas, formatTanggalPendek } from "@/lib/format";
 import { KATEGORI_BIAYA, LABEL_KATEGORI, kurvaS, muatBiayaProyek, realisasiJadwal, rencanaPada, type Tugas } from "@/lib/server/biaya-proyek";
-import type { konteksKantor } from "@/lib/server/kantor";
+import { muatBagiProyek } from "@/lib/server/investor";
+import { ModalDanBagiHasil } from "@/components/kantor/bagi-hasil";
+import { punyaGlobal, type konteksKantor } from "@/lib/server/kantor";
 
 type Ctx = Awaited<ReturnType<typeof konteksKantor>>;
 type R = Record<string, unknown>;
@@ -235,6 +237,8 @@ function GrafikKurvaS({ titik, hariIni }: { titik: { tanggal: string; rencana: n
 
 export async function Biaya({ ctx, id, kelola }: { ctx: Ctx; id: string; kelola: boolean }) {
   const b = await muatBiayaProyek(ctx.admin, id); // akses proyek sudah dicek di halaman
+  // Modal dan jatah investor hanya untuk finance dan direktur, sama dengan halaman Investor.
+  const bagi = punyaGlobal(ctx, ["finance", "direktur"]) ? await muatBagiProyek(ctx.admin, id, b) : null;
   const serap = b.totalRab ? (b.totalReal / b.totalRab) * 100 : 0;
   const marginBerjalan = b.tertagih ? (b.labaBerjalan / b.tertagih) * 100 : 0;
   const marginRencana = b.nilaiKontrak ? (b.labaRencana / b.nilaiKontrak) * 100 : 0;
@@ -246,6 +250,8 @@ export async function Biaya({ ctx, id, kelola }: { ctx: Ctx; id: string; kelola:
         <Angka label="Sudah ditagih" nilai={formatRupiahRingkas(b.tertagih)} ket={`Diterima ${formatRupiahRingkas(b.diterima)}`} ikon="uang" />
         <Angka label="Laba kotor berjalan" nilai={formatRupiahRingkas(b.labaBerjalan)} ket={b.tertagih ? `Margin ${formatPersen(marginBerjalan)} dari tagihan` : "Belum ada tagihan"} nada={b.labaBerjalan < 0 ? "bahaya" : "baik"} />
       </div>
+
+      {bagi && <ModalDanBagiHasil d={bagi.d} selesai={bagi.selesai} />}
 
       <Bagian
         judul="RAB vs realisasi"

@@ -1,7 +1,7 @@
 import type { IsianForm } from "@/components/kantor/aksi";
 
 /** Isian perjanjian, dipakai saat menambah investor dan saat mengubah perjanjiannya. */
-export function isianPerjanjian(b: Partial<Record<"nomor" | "tanggal" | "skema" | "persen" | "periode" | "ketentuan", string>> = {}): IsianForm[] {
+export function isianPerjanjian(b: Partial<Record<"nomor" | "tanggal" | "skema" | "persen" | "persenPekerja" | "periode" | "ketentuan", string>> = {}): IsianForm[] {
   return [
     { nama: "nomorPerjanjian", label: "Nomor perjanjian", wajib: true, bawaan: b.nomor },
     { nama: "tanggalPerjanjian", label: "Tanggal perjanjian", tipe: "tanggal", wajib: true, bawaan: b.tanggal },
@@ -17,7 +17,8 @@ export function isianPerjanjian(b: Partial<Record<"nomor" | "tanggal" | "skema" 
         { nilai: "lainnya", label: "Ketentuan lain" },
       ],
     },
-    { nama: "persen", label: "Persen", bawaan: b.persen, petunjuk: "Contoh 12,5. Kosongkan untuk ketentuan lain." },
+    { nama: "persen", label: "Persen untuk investor", bawaan: b.persen, petunjuk: "Yang diterima bersih oleh investor, contoh 12,5. Kosongkan untuk ketentuan lain." },
+    { nama: "persenPekerja", label: "Persen laba untuk bonus pekerja", bawaan: b.persenPekerja, petunjuk: "Dari jatah investor, di luar persen di atas. Kosongkan bila tidak ada." },
     {
       nama: "periode",
       label: "Dibayar",
