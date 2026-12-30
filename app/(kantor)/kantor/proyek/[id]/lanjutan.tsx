@@ -5,10 +5,11 @@ import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
 import { Angka, Bagian, Kosong, Lencana, Sel, Sub, Tabel } from "@/components/kantor/ui";
 import { UnggahBerkas } from "@/components/kantor/unggah-berkas";
 import { TombolUnduh } from "@/components/kantor/unduh";
-import { formatPersen, formatRupiah, formatRupiahRingkas, formatTanggalPendek } from "@/lib/format";
+import { formatPersen, formatRupiah, formatTanggalPendek, statusTagihan } from "@/lib/format";
 import { KATEGORI_BIAYA, LABEL_KATEGORI, kurvaS, muatBiayaProyek, realisasiJadwal, rencanaPada, type Tugas } from "@/lib/server/biaya-proyek";
 import { muatBagiProyek } from "@/lib/server/investor";
-import { ModalDanBagiHasil } from "@/components/kantor/bagi-hasil";
+import { AngkaLaba, ModalDanBagiHasil, SebabLaba } from "@/components/kantor/bagi-hasil";
+import { perkiraanLaba } from "@/lib/investor";
 import { punyaGlobal, type konteksKantor } from "@/lib/server/kantor";
 
 type Ctx = Awaited<ReturnType<typeof konteksKantor>>;
@@ -236,22 +237,56 @@ function GrafikKurvaS({ titik, hariIni }: { titik: { tanggal: string; rencana: n
 // ===================================================================== BIAYA
 
 export async function Biaya({ ctx, id, kelola }: { ctx: Ctx; id: string; kelola: boolean }) {
-  const b = await muatBiayaProyek(ctx.admin, id); // akses proyek sudah dicek di halaman
+  // Akses proyek sudah dicek di halaman.
+  const [b, { data: p }, { data: inv }] = await Promise.all([
+    muatBiayaProyek(ctx.admin, id),
+    ctx.admin.from("projects").select("status, selesai").eq("id", id).maybeSingle(),
+    ctx.admin.from("invoices").select("id, nomor, keterangan, nominal, jatuh_tempo, status").eq("project_id", id).neq("status", "draf").order("jatuh_tempo"),
+  ]);
   // Modal dan jatah investor hanya untuk finance dan direktur, sama dengan halaman Investor.
   const bagi = punyaGlobal(ctx, ["finance", "direktur"]) ? await muatBagiProyek(ctx.admin, id, b) : null;
   const serap = b.totalRab ? (b.totalReal / b.totalRab) * 100 : 0;
-  const marginBerjalan = b.tertagih ? (b.labaBerjalan / b.tertagih) * 100 : 0;
-  const marginRencana = b.nilaiKontrak ? (b.labaRencana / b.nilaiKontrak) * 100 : 0;
+  const selesai = p?.status === "selesai";
+  const kelompok = KATEGORI_BIAYA.map((k) => ({ label: LABEL_KATEGORI[k], rencana: b.rabPer[k], terpakai: b.realPer[k] }));
+  const laba = perkiraanLaba({ kontrak: b.nilaiKontrak, selesai, biaya: kelompok });
+  const telat = p?.selesai && p.status === "berjalan" ? Math.round((Date.parse(hariIniWib()) - Date.parse(p.selesai as string)) / 86_400_000) : 0;
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Angka label="RAB" nilai={formatRupiahRingkas(b.totalRab)} ket={!b.totalRab ? "Belum diisi" : b.nilaiKontrak ? `Rencana margin ${formatPersen(marginRencana)}` : undefined} ikon="uang" />
-        <Angka label="Realisasi biaya" nilai={formatRupiahRingkas(b.totalReal)} ket={b.totalRab ? `${formatPersen(serap)} dari RAB` : "RAB belum diisi"} nada={serap > 100 ? "bahaya" : serap >= BATAS_HAMPIR ? "peringatan" : "netral"} ikon="uang" />
-        <Angka label="Sudah ditagih" nilai={formatRupiahRingkas(b.tertagih)} ket={`Diterima ${formatRupiahRingkas(b.diterima)}`} ikon="uang" />
-        <Angka label="Laba kotor berjalan" nilai={formatRupiahRingkas(b.labaBerjalan)} ket={b.tertagih ? `Margin ${formatPersen(marginBerjalan)} dari tagihan` : "Belum ada tagihan"} nada={b.labaBerjalan < 0 ? "bahaya" : "baik"} />
-      </div>
+      <Bagian>
+        <div className="space-y-5">
+          <AngkaLaba kontrak={b.nilaiKontrak} modal={bagi?.d.kebutuhan ?? b.modalDisetor ?? (b.totalRab || null)} labaRencana={laba.rencana} laba={laba.sekarang} selesai={selesai} />
+          <SebabLaba labaRencana={laba.rencana} laba={laba.sekarang} biaya={kelompok} />
+          {telat > 0 && <p className="text-label text-peringatan">Proyek molor {telat} hari dari target {formatTanggalPendek(p!.selesai as string)}. Biaya operasional terus berjalan selama pekerjaan belum selesai.</p>}
+        </div>
+      </Bagian>
 
-      {bagi && <ModalDanBagiHasil d={bagi.d} selesai={bagi.selesai} />}
+      {bagi && <ModalDanBagiHasil x={bagi} />}
+
+      <Bagian judul="Pembayaran dari klien" keterangan={b.nilaiKontrak ? `Sudah dibayar ${formatRupiah(b.diterima)} dari nilai proyek ${formatRupiah(b.nilaiKontrak)}.` : undefined}>
+        {(inv ?? []).length ? (
+          <Tabel kepala={["Pembayaran", "Jatuh tempo", "Nominal", "Status"]} kanan={[2]} ringkas={3}>
+            {(inv ?? []).map((x, i) => {
+              const st = statusTagihan(String(x.status), String(x.jatuh_tempo));
+              return (
+                <tr key={x.id as string}>
+                  <Sel>
+                    Ke-{i + 1}, {x.keterangan as string}
+                    <Sub>{x.nomor as string}</Sub>
+                  </Sel>
+                  <Sel>{formatTanggalPendek(x.jatuh_tempo as string)}</Sel>
+                  <Sel kanan>{formatRupiah(Number(x.nominal))}</Sel>
+                  <Sel>
+                    <Lencana nada={st === "lunas" ? "baik" : st === "lewat_tempo" ? "bahaya" : "peringatan"}>{st === "lunas" ? "Sudah dibayar" : st === "lewat_tempo" ? "Lewat tempo" : "Menunggu dibayar"}</Lencana>
+                  </Sel>
+                </tr>
+              );
+            })}
+          </Tabel>
+        ) : (
+          <Kosong>Belum ada tagihan ke klien.</Kosong>
+        )}
+        {b.nilaiKontrak > b.tertagih && (inv ?? []).length > 0 && <p className="mt-3 text-label text-samar">{formatRupiah(b.nilaiKontrak - b.tertagih)} belum ditagih.</p>}
+      </Bagian>
 
       <Bagian
         judul="RAB vs realisasi"

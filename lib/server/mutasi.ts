@@ -117,6 +117,7 @@ export const SKEMA = {
     nama: teks(200),
     klien: teks(160),
     nilaiKontrak: z.number().int().min(0),
+    modalDisetor: z.number().int().min(0).max(1_000_000_000_000).nullable().optional(),
     mulai: tanggal.nullable().optional(),
     selesai: tanggal.nullable().optional(),
   }),
@@ -219,6 +220,7 @@ export const SKEMA = {
     nama: teks(200),
     klien: teks(160),
     nilaiKontrak: z.number().int().min(0),
+    modalDisetor: z.number().int().min(0).max(1_000_000_000_000).nullable().optional(),
     mulai: zTanggal.optional(),
     selesai: zTanggal.optional(),
   }),
@@ -897,14 +899,18 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
     case "proyek_ubah": {
       const d = data as D<"proyek_ubah">;
       wajibPeran(ctx, ["pm", "direktur"], d.id);
-      const lama = await ambil(ctx, "projects", d.id, "id, nilai_kontrak");
+      const lama = await ambil(ctx, "projects", d.id, "id, nilai_kontrak, modal_disetor");
       if (Number(lama.nilai_kontrak) !== d.nilaiKontrak && !punyaPeran(ctx, ["direktur"])) {
         throw new GalatApi(403, "Nilai kontrak hanya dapat diubah direktur.", "tanpa_hak");
+      }
+      const modal = d.modalDisetor === undefined ? undefined : d.modalDisetor || null;
+      if (modal !== undefined && modal !== (lama.modal_disetor === null ? null : Number(lama.modal_disetor)) && !punyaPeran(ctx, ["direktur"])) {
+        throw new GalatApi(403, "Modal disetor hanya dapat diubah direktur.", "tanpa_hak");
       }
       if (d.mulai && d.selesai && d.selesai < d.mulai) throw new GalatApi(422, "Tanggal selesai sebelum tanggal mulai.", "data_tidak_valid");
       const { error } = await ctx.admin
         .from("projects")
-        .update({ kode: d.kode.toUpperCase(), nama: d.nama, klien: d.klien, nilai_kontrak: d.nilaiKontrak, mulai: d.mulai ?? null, selesai: d.selesai ?? null })
+        .update({ ...(modal === undefined ? {} : { modal_disetor: modal }), kode: d.kode.toUpperCase(), nama: d.nama, klien: d.klien, nilai_kontrak: d.nilaiKontrak, mulai: d.mulai ?? null, selesai: d.selesai ?? null })
         .eq("id", d.id);
       if (error?.code === "23505") throw new GalatApi(409, "Kode proyek sudah dipakai proyek lain.", "duplikat");
       if (error) galatDb(error, "Proyek gagal diperbarui.");
@@ -1541,7 +1547,7 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
       if (d.mulai && d.selesai && d.selesai < d.mulai) throw new GalatApi(422, "Tanggal selesai sebelum tanggal mulai.", "data_tidak_valid");
       const { data: pr, error } = await ctx.admin
         .from("projects")
-        .insert({ kode: d.kode.toUpperCase(), nama: d.nama, klien: d.klien, nilai_kontrak: d.nilaiKontrak, mulai: d.mulai ?? null, selesai: d.selesai ?? null, status: "rencana" })
+        .insert({ kode: d.kode.toUpperCase(), nama: d.nama, klien: d.klien, nilai_kontrak: d.nilaiKontrak, modal_disetor: d.modalDisetor || null, mulai: d.mulai ?? null, selesai: d.selesai ?? null, status: "rencana" })
         .select("id, kode")
         .single();
       if (error || !pr) galatDb(error, "Proyek gagal dibuat.");

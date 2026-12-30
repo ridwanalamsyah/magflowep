@@ -137,7 +137,7 @@ test("skema D1, relasi bersarang, kontrol akses peran, trigger AK3/absen/surat j
   assert.equal(Array.isArray(tbm?.peserta), true);
   assert.equal(tbm?.peserta.length, 3);
 
-  // 2. Kontrol akses (pengganti RLS): PM proyek 101 hanya melihat proyek 101, Direktur melihat semua 4 proyek
+  // 2. Kontrol akses (pengganti RLS): PM proyek 101 hanya melihat proyek 101, Direktur melihat semua proyek
   const sbPm = await buatKlienPengguna({
     employeeId: "00000000-0000-0000-0000-000000000006",
     jenis: "internal",
@@ -151,7 +151,9 @@ test("skema D1, relasi bersarang, kontrol akses peran, trigger AK3/absen/surat j
   const { count: jmlPm } = await sbPm.from("projects").select("id", { count: "exact", head: true }).eq("status", "berjalan");
   const { count: jmlDir } = await sbDirektur.from("projects").select("id", { count: "exact", head: true }).eq("status", "berjalan");
   assert.equal(jmlPm, 1);
-  assert.equal(jmlDir, 4);
+  const { count: jmlSemua } = await admin.from("projects").select("id", { count: "exact", head: true }).eq("status", "berjalan");
+  assert.ok(Number(jmlSemua) >= 4);
+  assert.equal(jmlDir, jmlSemua);
 
   // 3. Trigger SQLite blokir penugasan karyawan dengan AK3 kedaluwarsa (Rudi Hartono 008)
   const { error: errAk3 } = await admin.from("assignments").insert({

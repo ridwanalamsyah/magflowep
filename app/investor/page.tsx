@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { FormTanya } from "@/components/investor/form-tanya";
 import { PilihLaporan } from "@/components/investor/pilih-laporan";
 import { PutusanPindah } from "@/components/investor/putusan-pindah";
+import { AngkaLaba, IsiBagiHasil, SebabLaba } from "@/components/kantor/bagi-hasil";
 import { Kosong, Lencana, Saring, type Nada } from "@/components/kantor/ui";
 import { TombolUnduh } from "@/components/kantor/unduh";
 import { Logo } from "@/components/logo";
@@ -525,6 +526,16 @@ function Proyek({ p, persen }: { p: ProyekInvestor; persen: number | null }) {
         )}
       </section>
 
+      {p.bagi && (
+        <Bagian kel="proyek" judul="Untung proyek dan pembagiannya" keterangan="Berapa untuk Magflow, untuk Anda, dan untuk pekerja.">
+          <div className="mb-7 space-y-5">
+            <AngkaLaba kontrak={p.bagi.kontrak} modal={p.bagi.d.kebutuhan} labaRencana={p.bagi.d.labaRencana} laba={p.bagi.d.laba} selesai={p.bagi.selesai} />
+            <SebabLaba labaRencana={p.bagi.d.labaRencana} laba={p.bagi.d.laba} biaya={p.bagi.biaya} />
+          </div>
+          <IsiBagiHasil d={p.bagi.d} selesai={p.bagi.selesai} />
+        </Bagian>
+      )}
+
       <Bagian kel="proyek" judul="Rencana dan kenyataan">
         <table className="w-full text-isi">
           <thead>
@@ -549,7 +560,7 @@ function Proyek({ p, persen }: { p: ProyekInvestor; persen: number | null }) {
         <p className="mt-4 max-w-2xl text-label text-pretty text-samar">
           {p.tampilNilai ? "Laba sekarang adalah perkiraan: nilai kontrak dikurangi biaya, memakai angka terbesar antara rencana dan yang sudah terpakai." : "Nilai kontrak dan laba proyek ini tidak ditampilkan. Tanyakan lewat bagian Tanya bila perlu."}
         </p>
-        {persen !== null && p.bagianSekarang !== null && (
+        {persen !== null && p.bagianSekarang !== null && !p.bagi && (
           <p className="mt-3 text-isi text-teks">
             Perkiraan bagian Anda dari proyek ini <span className="font-semibold tabular-nums">{formatRupiah(p.bagianSekarang)}</span>
           </p>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bagianLaba, hasilTetap, kalimatBagiHasil, perkiraanLaba, posisiModal, susunBagiProyek } from "../lib/investor.ts";
+import { bagianLaba, hasilTetap, kalimatBagiHasil, perkiraanLaba, posisiModal, samarkanPendana, susunBagiProyek } from "../lib/investor.ts";
 
 test("posisi modal mengikuti perpindahan dan totalnya tetap", () => {
   const m = posisiModal([{ project_id: "A", nominal: 500 }, { project_id: null, nominal: 200 }], [{ dari_project: "A", ke_project: "B", nominal: 500 }, { dari_project: null, ke_project: "B", nominal: 50 }]);
@@ -36,7 +36,7 @@ test("kalimat perjanjian menyebut persen, dasar, dan waktu bayar yang benar", ()
 });
 
 test("modal 300 dan 200, laba 60 banding 40, separuh jatah investor untuk pekerja", () => {
-  const h = susunBagiProyek({ kebutuhan: 500, laba: 500, pendana: [{ nama: "A", modal: 200, skema: "laba_proyek", persen: 20, persenPekerja: 20 }] });
+  const h = susunBagiProyek({ kebutuhan: 500, laba: 500, pendana: [{ id: "A", nama: "A", modal: 200, skema: "laba_proyek", persen: 20, persenPekerja: 20 }] });
   assert.deepEqual(h.baris.map((b) => [b.pihak, b.modal, b.persenModal, b.persenLaba, b.laba]), [
     ["perusahaan", 300, 60, 60, 300],
     ["investor", 200, 40, 20, 100],
@@ -47,8 +47,8 @@ test("modal 300 dan 200, laba 60 banding 40, separuh jatah investor untuk pekerj
 
 test("pembagian laba selalu habis, dan rugi tidak dibagi", () => {
   const pendana = [
-    { nama: "A", modal: 100, skema: "laba_proyek" as const, persen: 33.33, persenPekerja: 11.11 },
-    { nama: "B", modal: 50, skema: "tetap_tahunan" as const, persen: 10, persenPekerja: 0 },
+    { id: "A", nama: "A", modal: 100, skema: "laba_proyek" as const, persen: 33.33, persenPekerja: 11.11 },
+    { id: "B", nama: "B", modal: 50, skema: "tetap_tahunan" as const, persen: 10, persenPekerja: 0 },
   ];
   const h = susunBagiProyek({ kebutuhan: 1000, laba: 1001, pendana });
   assert.equal(h.baris.reduce((a, b) => a + (b.laba ?? 0), 0), 1001);
@@ -56,4 +56,16 @@ test("pembagian laba selalu habis, dan rugi tidak dibagi", () => {
   assert.ok(susunBagiProyek({ kebutuhan: 1000, laba: -5, pendana }).baris.every((b) => !b.laba));
   assert.equal(susunBagiProyek({ kebutuhan: 0, laba: null, pendana }).baris[0].modal, null);
   assert.equal(susunBagiProyek({ kebutuhan: 10, laba: 10, pendana: [{ ...pendana[0], persen: 80, persenPekerja: 30 }] }).lebih, true);
+});
+
+test("modal 1 miliar, untung turun dari 300 ke 200 dan bagian tiap pihak ikut turun", () => {
+  const h = susunBagiProyek({ kebutuhan: 1000, labaRencana: 300, laba: 200, pendana: [{ id: "A", nama: "A", modal: 400, skema: "laba_proyek", persen: 20, persenPekerja: 20 }] });
+  assert.deepEqual(h.baris.map((b) => [b.modal, b.labaRencana, b.laba]), [[600, 180, 120], [400, 60, 40], [null, 60, 40]]);
+});
+
+test("investor tidak melihat nama dan perjanjian investor lain", () => {
+  const x = (nama: string, modal: number, persen: number) => ({ id: nama, nama, modal, skema: "laba_proyek" as const, persen, persenPekerja: 0 });
+  const d = samarkanPendana(susunBagiProyek({ kebutuhan: 1000, laba: 100, pendana: [x("Ani", 100, 10), x("Budi", 200, 20), x("Cici", 50, 5)] }), "Budi");
+  assert.deepEqual(d.baris.map((b) => [b.nama, b.modal, b.persenLaba, b.laba]), [["Magflow", 650, 65, 65], ["Anda", 200, 20, 20], ["Investor lain", 150, 15, 15]]);
+  assert.ok(!JSON.stringify(d).match(/Ani|Cici/));
 });

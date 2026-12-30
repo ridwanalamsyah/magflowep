@@ -39,6 +39,8 @@ export interface BiayaProyek {
   totalRab: number;
   totalReal: number;
   nilaiKontrak: number;
+  /** Modal awal dari semua pihak; null berarti belum diisi, dianggap sama dengan RAB. */
+  modalDisetor: number | null;
   tertagih: number;
   diterima: number;
   labaBerjalan: number;
@@ -49,7 +51,7 @@ const n = (v: unknown) => Number(v ?? 0) || 0;
 const nol = () => Object.fromEntries(KATEGORI_BIAYA.map((k) => [k, 0])) as Record<KategoriBiaya, number>;
 
 export async function muatBiayaProyek(db: KlienCloudflare, projectId: string): Promise<BiayaProyek> {
-  const { data: p } = await db.from("projects").select("kode, nama, nilai_kontrak").eq("id", projectId).maybeSingle();
+  const { data: p } = await db.from("projects").select("kode, nama, nilai_kontrak, modal_disetor").eq("id", projectId).maybeSingle();
   const { data: sites } = await db.from("sites").select("id").eq("project_id", projectId);
   const siteIds = (sites ?? []).map((s) => s.id as string).concat("00000000-0000-0000-0000-000000000000");
   const cocokNama = (t: unknown) => !!p && cocokProyek(t, { kode: String(p.kode), nama: String(p.nama) });
@@ -107,7 +109,7 @@ export async function muatBiayaProyek(db: KlienCloudflare, projectId: string): P
   const tertagih = (inv.data ?? []).reduce((s, i) => s + n(i.nominal), 0);
   const diterima = (inv.data ?? []).filter((i) => i.status === "lunas").reduce((s, i) => s + n(i.nominal), 0);
   const nilaiKontrak = n(p?.nilai_kontrak);
-  return { rab: rabRows, rabPer, realPer, rincian, totalRab, totalReal, nilaiKontrak, tertagih, diterima, labaBerjalan: tertagih - totalReal, labaRencana: nilaiKontrak - totalRab };
+  return { rab: rabRows, rabPer, realPer, rincian, totalRab, totalReal, nilaiKontrak, modalDisetor: p?.modal_disetor ? n(p.modal_disetor) : null, tertagih, diterima, labaBerjalan: tertagih - totalReal, labaRencana: nilaiKontrak - totalRab };
 }
 
 // ------------------------------------------------------------------ jadwal

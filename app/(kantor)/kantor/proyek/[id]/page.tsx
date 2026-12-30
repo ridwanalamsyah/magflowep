@@ -42,7 +42,7 @@ export default async function DetailProyek({ params, searchParams }: { params: P
   if (ids && !ids.includes(id)) return <TanpaAkses />;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
-  const { data: p } = await ctx.sb.from("projects").select("id, kode, nama, klien, nilai_kontrak, mulai, selesai, status, foto").eq("id", id).maybeSingle();
+  const { data: p } = await ctx.sb.from("projects").select("id, kode, nama, klien, nilai_kontrak, modal_disetor, mulai, selesai, status, foto").eq("id", id).maybeSingle();
   if (!p) notFound();
   const tab: TabId = (TAB as readonly string[]).includes(tabQ ?? "") ? (tabQ as TabId) : "ringkasan";
   const kelola = punyaPeran(ctx, ["pm", "direktur"], id);
@@ -129,7 +129,7 @@ export default async function DetailProyek({ params, searchParams }: { params: P
       )}
       {tab === "ringkasan" && kelola && (
         <div className="mt-5">
-          <Bagian judul="Data proyek" keterangan="Kode, nama, klien, nilai kontrak, dan jadwal. Nilai kontrak hanya dapat diubah direktur.">
+          <Bagian judul="Data proyek" keterangan="Kode, nama, klien, nilai kontrak, modal, dan jadwal. Nilai kontrak dan modal hanya dapat diubah direktur.">
             <FormAksi
               aksi="proyek_ubah"
               tetap={{ id }}
@@ -141,6 +141,7 @@ export default async function DetailProyek({ params, searchParams }: { params: P
                 { nama: "klien", label: "Klien", wajib: true, saran: await saranKlien(ctx), bawaan: p.klien as string },
                 { nama: "nama", label: "Nama proyek", wajib: true, bawaan: p.nama as string, lebar: "penuh" },
                 { nama: "nilaiKontrak", label: "Nilai kontrak (Rp)", tipe: "rupiah", wajib: true, bawaan: String(p.nilai_kontrak ?? 0) },
+                { nama: "modalDisetor", label: "Modal disetor (Rp)", tipe: "rupiah", bawaan: p.modal_disetor ? String(p.modal_disetor) : "", kosongNull: true, petunjuk: "Modal awal dari perusahaan dan investor. Kosongkan bila sama dengan RAB." },
                 { nama: "mulai", label: "Mulai", tipe: "tanggal", bawaan: (p.mulai as string) ?? "", kosongNull: true },
                 { nama: "selesai", label: "Target selesai", tipe: "tanggal", bawaan: (p.selesai as string) ?? "", kosongNull: true },
               ]}

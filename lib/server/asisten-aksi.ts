@@ -216,7 +216,7 @@ export async function lihatIsian(ctx: Konteks, jenis: string, id?: string | null
 
 const LABEL: Record<string, string> = {
   id: "Data", projectId: "Proyek", siteId: "Site", employeeId: "Karyawan", assetId: "Alat", vehicleId: "Kendaraan", kontrakId: "Kontrak", prospectId: "Prospek",
-  noHp: "Nomor HP", nilaiKontrak: "Nilai kontrak", estimasiNilai: "Perkiraan nilai", nilaiHps: "Nilai HPS", hpp: "Perkiraan HPP", subtotal: "Nilai sebelum PPN", jatuhTempo: "Jatuh tempo",
+  noHp: "Nomor HP", nilaiKontrak: "Nilai kontrak", modalDisetor: "Modal disetor", estimasiNilai: "Perkiraan nilai", nilaiHps: "Nilai HPS", hpp: "Perkiraan HPP", subtotal: "Nilai sebelum PPN", jatuhTempo: "Jatuh tempo",
   terminHari: "Tempo (hari)", terminPersen: "Termin (%)", persen: "Persen", ppnPersen: "PPN (%)", klienNama: "Klien", klienKode: "Kode klien", klienAlamat: "Alamat", klienNpwp: "NPWP", kontakNama: "Kontak", kontakHp: "HP kontak",
   barangTeks: "Barang", tarifHarian: "Tarif per hari", hari: "Lama (hari)", tenor: "Cicilan (bulan)", kalibrasiSampai: "Kalibrasi sampai", kodeAset: "Kode alat", syaratAk3: "Wajib AK3", jenisKontrak: "Jenis kontrak",
   intervalBulan: "Setiap (bulan)", siap: "Siap", lat: "Lintang", lng: "Bujur", radius: "Radius (m)", jamMasuk: "Jam masuk", jamPulang: "Jam pulang", teknisiNama: "Teknisi", setuju: "Keputusan", aktif: "Dibuka", item: "Rincian", objek: "Jenis",
@@ -225,7 +225,7 @@ const LABEL: Record<string, string> = {
 const NILAI: Record<string, string> = {
   requests: "Pengajuan karyawan", attendance: "Absen luar area", reimbursements: "Reimburse", devices: "Pindah HP", pm: "PM", H: "Hold", W: "Witness", menunggu_direktur: "Menunggu direktur",
 };
-const RUPIAH = /^(nilai|nominal|nilaiKontrak|estimasiNilai|nilaiHps|subtotal|hpp|tarifHarian|premi|biaya|harga|modal|hargaSatuan)$/;
+const RUPIAH = /^(nilai|nominal|nilaiKontrak|modalDisetor|estimasiNilai|nilaiHps|subtotal|hpp|tarifHarian|premi|biaya|harga|modal|hargaSatuan)$/;
 const TAUTAN: Record<string, string> = { projectId: "projects", siteId: "sites", employeeId: "employees", assetId: "equipment_assets", vehicleId: "vehicles", kontrakId: "kontrak_klien", prospectId: "prospects", poId: "purchase_orders", stokId: "stok_barang" };
 /** Kolom yang menyusun nama sebuah data. */
 const NAMA: Record<string, string> = {

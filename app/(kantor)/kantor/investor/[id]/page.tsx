@@ -106,7 +106,7 @@ export default async function DetailInvestor({ params }: { params: Promise<{ id:
           </p>
         )}
         {bagi.map(({ p, b }) => (
-          <ModalDanBagiHasil key={p.id} d={b!.d} selesai={b!.selesai} judul={bagi.length > 1 ? `Modal dan bagi hasil, ${p.nama}` : undefined} />
+          <ModalDanBagiHasil key={p.id} x={b!} angka judul={`Modal dan bagi hasil, ${p.nama}`} />
         ))}
         <Bagian judul="Setoran" rapat>
           {d.setoran.length > 0 && (

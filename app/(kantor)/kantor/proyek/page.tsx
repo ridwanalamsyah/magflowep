@@ -94,6 +94,7 @@ export default async function DaftarProyek() {
                 { nama: "klien", label: "Klien", wajib: true, saran: await saranKlien(ctx) },
                 { nama: "nama", label: "Nama proyek", wajib: true, lebar: "penuh" },
                 { nama: "nilaiKontrak", label: "Nilai kontrak (Rp)", tipe: "rupiah", wajib: true },
+                { nama: "modalDisetor", label: "Modal disetor (Rp)", tipe: "rupiah", petunjuk: "Modal awal dari perusahaan dan investor. Kosongkan bila sama dengan RAB." },
                 { nama: "mulai", label: "Mulai", tipe: "tanggal" },
                 { nama: "selesai", label: "Target selesai", tipe: "tanggal" },
                 { nama: "foto", label: "Foto proyek", tipe: "foto", lebar: "penuh", petunjuk: "Boleh lebih dari satu, paling banyak 12. Yang pertama menjadi sampul." },

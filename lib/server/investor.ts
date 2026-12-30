@@ -1,4 +1,4 @@
-import { bagianLaba, hasilTetap, perkiraanLaba, posisiModal, susunBagiProyek, UMUM, type BagiProyek, type PeriodeBagi, type SkemaBagi } from "@/lib/investor";
+import { bagianLaba, hasilTetap, perkiraanLaba, posisiModal, samarkanPendana, susunBagiProyek, UMUM, type BagiProyek, type PeriodeBagi, type SkemaBagi } from "@/lib/investor";
 import type { KlienCloudflare } from "@/lib/cloudflare/client";
 import { statusTagihan } from "@/lib/format";
 import { investorMasuk } from "@/lib/server/aksi-investor";
@@ -49,6 +49,8 @@ export interface ProyekInvestor {
   tagihan: { id: string; nama: string; nominal: number | null; jatuhTempo: string; status: string }[];
   bagianRencana: number | null;
   bagianSekarang: number | null;
+  /** Pembagian untuk semua pihak, tanpa nama investor lain. null bila nilainya disembunyikan atau untuk laporan bulan lalu. */
+  bagi: BagiProyekLengkap | null;
 }
 export interface BagiHasil {
   id: string;
@@ -108,7 +110,7 @@ export interface DataInvestor {
   notif: { id: string; judul: string; isi: string; tautan: string | null; dibaca: boolean; waktu: string }[];
 }
 
-async function muatProyek(ctx: Konteks, id: string, modal: number, tampilNilai: boolean, persen: number | null, sampai: string, foto: boolean): Promise<ProyekInvestor | null> {
+async function muatProyek(ctx: Konteks, id: string, modal: number, tampilNilai: boolean, persen: number | null, sampai: string, foto: boolean, investorId: string): Promise<ProyekInvestor | null> {
   const db = ctx.admin;
   const [{ data: p }, { data: st }, biaya, { data: tugas }, { data: inv }] = await Promise.all([
     db.from("projects").select("id, kode, nama, klien, nilai_kontrak, mulai, selesai, status").eq("id", id).maybeSingle(),
@@ -160,6 +162,7 @@ async function muatProyek(ctx: Konteks, id: string, modal: number, tampilNilai: 
     ((tugas ?? []) as B[]).map((t) => ({ id: t.id as string, nama: t.nama as string, mulai: t.mulai as string, selesai: t.selesai as string, bobot: n(t.bobot), progres: n(t.progres), urutan: n(t.urutan) })),
     sampai,
   );
+  const lengkap = tampilNilai && sampai === hariIniWib() ? await muatBagiProyek(db, id, biaya) : null;
   return {
     id,
     kode: p.kode as string,
@@ -184,6 +187,7 @@ async function muatProyek(ctx: Konteks, id: string, modal: number, tampilNilai: 
     tagihan: ((inv ?? []) as B[]).map((i, k) => ({ id: i.id as string, nama: `Tagihan ${k + 1}`, nominal: tampilNilai ? n(i.nominal) : null, jatuhTempo: String(i.jatuh_tempo).slice(0, 10), status: statusTagihan(String(i.status), s(i.jatuh_tempo)) })),
     bagianRencana: persen === null ? null : bagianLaba(laba.rencana, persen),
     bagianSekarang: persen === null ? null : bagianLaba(laba.sekarang, persen),
+    bagi: lengkap && { ...lengkap, d: samarkanPendana(lengkap.d, investorId) },
   };
 }
 
@@ -245,7 +249,7 @@ export async function muatInvestor(ctx: Konteks, investorId: string, o: { sampai
   const persen = i.persen === null ? null : n(i.persen);
   const tutup = new Set(baris(sembunyi).map((x) => x.project_id as string));
   const proyek = (
-    await Promise.all([...posisi].filter(([k]) => k !== UMUM).map(([id, modal]) => muatProyek(ctx, id, modal, !tutup.has(id), skema === "laba_proyek" ? persen : null, sampai, o.foto ?? false)))
+    await Promise.all([...posisi].filter(([k]) => k !== UMUM).map(([id, modal]) => muatProyek(ctx, id, modal, !tutup.has(id), skema === "laba_proyek" ? persen : null, sampai, o.foto ?? false, investorId)))
   )
     .filter((p): p is ProyekInvestor => p !== null)
     .sort((a, b) => b.modal - a.modal);
@@ -354,8 +358,17 @@ export async function muatPortalInvestor(diminta?: string): Promise<{ d: DataInv
   return { d: await muatInvestor(ctx, id, { foto: true }), internal: kantor, panel: ctx.pegawai.jenis === "internal" && ctx.peran.some((p) => PERAN_KANTOR.includes(p.role)) };
 }
 
+export interface BagiProyekLengkap {
+  d: BagiProyek;
+  selesai: boolean;
+  kontrak: number;
+  rencanaBiaya: number;
+  /** Kelompok biaya dengan perkiraan akhirnya, sama dengan dasar hitungan laba. */
+  biaya: { label: string; rencana: number; terpakai: number }[];
+}
+
 /** Pembagian modal dan laba satu proyek untuk panel finance dan direktur (memuat nama semua investornya). `null` bila tidak ada investor yang mendanainya. */
-export async function muatBagiProyek(db: KlienCloudflare, projectId: string, biaya?: BiayaProyek): Promise<{ d: BagiProyek; selesai: boolean } | null> {
+export async function muatBagiProyek(db: KlienCloudflare, projectId: string, biaya?: BiayaProyek): Promise<BagiProyekLengkap | null> {
   const [{ data: alo }, { data: mov }] = await Promise.all([
     db.from("investor_allocations").select("investor_id, project_id, nominal").eq("status", "disetujui"),
     db.from("investor_moves").select("investor_id, dari_project, ke_project, nominal").eq("status", "selesai"),
@@ -376,10 +389,17 @@ export async function muatBagiProyek(db: KlienCloudflare, projectId: string, bia
     biaya ?? muatBiayaProyek(db, projectId),
   ]);
   const selesai = p?.status === "selesai";
-  const laba = perkiraanLaba({ kontrak: b.nilaiKontrak, selesai, biaya: KATEGORI_BIAYA.map((k) => ({ rencana: b.rabPer[k], terpakai: b.realPer[k] })) }).sekarang;
+  const kelompok = KATEGORI_BIAYA.map((k) => ({ label: LABEL_KATEGORI[k], rencana: b.rabPer[k], terpakai: b.realPer[k] })).filter((k) => k.rencana || k.terpakai);
+  const laba = perkiraanLaba({ kontrak: b.nilaiKontrak, selesai, biaya: kelompok });
   const pendana = ((iv ?? []) as B[]).map((i) => {
     const e = (Array.isArray(i.employees) ? i.employees[0] : i.employees) as { nama?: string } | null;
-    return { nama: e?.nama ?? "Investor", modal: modal.get(i.id as string) ?? 0, skema: i.skema as SkemaBagi, persen: i.persen === null ? null : n(i.persen), persenPekerja: n(i.persen_pekerja) };
+    return { id: i.id as string, nama: e?.nama ?? "Investor", modal: modal.get(i.id as string) ?? 0, skema: i.skema as SkemaBagi, persen: i.persen === null ? null : n(i.persen), persenPekerja: n(i.persen_pekerja) };
   });
-  return { d: susunBagiProyek({ kebutuhan: b.totalRab, laba, pendana }), selesai };
+  return {
+    d: susunBagiProyek({ kebutuhan: b.modalDisetor ?? b.totalRab, labaRencana: laba.rencana, laba: laba.sekarang, pendana }),
+    selesai,
+    kontrak: b.nilaiKontrak,
+    rencanaBiaya: b.totalRab,
+    biaya: kelompok,
+  };
 }
