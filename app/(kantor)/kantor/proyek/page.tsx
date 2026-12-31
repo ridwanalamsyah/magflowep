@@ -9,6 +9,8 @@ import { konteksKantor, proyekSaya, punya, punyaGlobal } from "@/lib/server/kant
 import { LABEL_STATUS_PROYEK, progresProyek } from "@/lib/server/proyek";
 import { saranKlien } from "@/lib/server/klien-tersimpan";
 import { TombolUnduh } from "@/components/kantor/unduh";
+import { hariIniWib } from "@/lib/server/buku";
+import { kodeProyekBerikut } from "@/lib/tempat";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +24,9 @@ export default async function DaftarProyek() {
   if (ids) q = q.in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
   const { data: proyek } = await q;
   const daftar = proyek ?? [];
+  // Kode berikutnya dihitung dari semua proyek, bukan hanya yang dipegang orang ini.
+  const { data: semuaKode } = punyaGlobal(ctx, ["direktur"]) ? await ctx.admin.from("projects").select("kode").order("created_at") : { data: [] };
+  const kodeBaru = kodeProyekBerikut((semuaKode ?? []).map((p) => p.kode as string), Number(hariIniWib().slice(0, 4)));
   const pid = daftar.map((p) => p.id as string);
   const [{ data: sites }, { data: ncr }, { data: bast }] = await Promise.all([
     ctx.sb.from("sites").select("id, project_id").in("project_id", pid.length ? pid : [""]),
@@ -90,7 +95,7 @@ export default async function DaftarProyek() {
               tombol="Simpan proyek"
               berhasil="Proyek tersimpan"
               isian={[
-                { nama: "kode", label: "Kode proyek", wajib: true, petunjuk: "Contoh: MEP-2027-001" },
+                { nama: "kode", label: "Kode proyek", wajib: true, bawaan: kodeBaru, petunjuk: "Terisi otomatis, boleh diganti." },
                 { nama: "klien", label: "Klien", wajib: true, saran: await saranKlien(ctx) },
                 { nama: "nama", label: "Nama proyek", wajib: true, lebar: "penuh" },
                 { nama: "nilaiKontrak", label: "Nilai kontrak (Rp)", tipe: "rupiah", wajib: true },

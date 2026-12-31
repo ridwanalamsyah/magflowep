@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Handshake
 import androidx.compose.material.icons.outlined.HealthAndSafety
@@ -315,7 +316,7 @@ private fun BilahRingkas(b: Beranda, sekarang: Long, tampil: Boolean) {
         LatarFoto(Modifier.fillMaxWidth(), gelap = true) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = TEPI), verticalAlignment = Alignment.CenterVertically) {
                 Text(Waktu.jamMs(sekarang, b.site?.zonaWaktu), style = MaterialTheme.typography.titleLarge, color = Color.White, modifier = Modifier.weight(1f))
-                if (b.site != null && b.absenHariIni.pulang == null) {
+                if (b.absenHariIni.pulang == null) {
                     Box(
                         Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White).clickable(role = Role.Button) { nav.buka("absen") }.heightIn(min = 40.dp).padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
@@ -331,7 +332,8 @@ private fun BilahRingkas(b: Beranda, sekarang: Long, tampil: Boolean) {
 private fun KartuKerja(b: Beranda, sekarang: Long, modifier: Modifier) {
     val nav = LocalNav.current
     val site = b.site
-    val zona = site?.zonaWaktu
+    val tunda = b.lokasiBaru.firstOrNull { it.hariIni }
+    val zona = site?.zonaWaktu ?: tunda?.zonaWaktu
     val kini = Instant.ofEpochMilli(sekarang).atZone(Waktu.zona(zona)).toLocalTime()
     val masuk = b.absenHariIni.masuk
     val pulang = b.absenHariIni.pulang
@@ -341,7 +343,6 @@ private fun KartuKerja(b: Beranda, sekarang: Long, modifier: Modifier) {
             Column(Modifier.weight(1f)) {
                 Text(
                     when {
-                        site == null -> "Belum ada site"
                         pulang != null -> "Pulang ${Waktu.jam(pulang, zona)}"
                         masuk != null -> "Masuk ${Waktu.jam(masuk, zona)}"
                         else -> "Belum absen"
@@ -352,13 +353,21 @@ private fun KartuKerja(b: Beranda, sekarang: Long, modifier: Modifier) {
                     TeksGulir(Waktu.jamMs(sekarang, zona), MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp, lineHeight = 42.sp, letterSpacing = (-1).sp), Warna.Teks)
                 }
             }
-            if (site != null && pulang == null) {
+            if (pulang == null) {
                 if (masuk == null) TombolUtama("Absen masuk", onClick = { nav.buka("absen") }, modifier = Modifier.width(148.dp))
                 else TombolKedua("Absen pulang", onClick = { nav.buka("absen") }, modifier = Modifier.width(148.dp))
             }
         }
+        if (tunda != null) Text("${tunda.nama} menunggu persetujuan manajemen.", style = MaterialTheme.typography.bodySmall, color = Warna.Waspada, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp))
+        val pindah: @Composable () -> Unit = {
+            if (masuk != null && pulang == null) Text(
+                "Pindah ke lokasi baru", style = MaterialTheme.typography.labelLarge, color = Warna.Biru,
+                modifier = Modifier.clickable(role = Role.Button) { nav.buka("lokasi_baru") }.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+            )
+        }
         if (site == null) {
-            Text("Hubungi site lead atau HR untuk penugasan.", style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar)
+            if (tunda == null && masuk == null) Text("Belum ada penugasan. Sudah di lokasi? Absen saja, nanti disetujui manajemen.", style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar)
+            pindah()
             return@Column
         }
         val jMasuk = runCatching { LocalTime.parse(site.jamMasuk) }.getOrNull()
@@ -379,7 +388,8 @@ private fun KartuKerja(b: Beranda, sekarang: Long, modifier: Modifier) {
                 salatBerikut(b.salat, kini)?.let { (n, j) -> Text("$n $j", style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar) }
             }
         }
-        if (menunggu) Text("Absen di luar area, menunggu persetujuan site lead.", style = MaterialTheme.typography.bodySmall, color = Warna.Waspada, modifier = Modifier.padding(top = 6.dp))
+        if (menunggu && tunda == null) Text("Absen di luar area, menunggu persetujuan site lead.", style = MaterialTheme.typography.bodySmall, color = Warna.Waspada, modifier = Modifier.padding(top = 6.dp))
+        pindah()
     }
 }
 
@@ -526,7 +536,7 @@ private fun daftarTugas(b: Beranda): List<Tugas> {
                     mendesak = lap == null,
                 ),
             )
-        }
+        } else if (b.absenHariIni.masuk == null) add(Tugas("Absen masuk", "Bisa di tempat yang belum terdaftar", false, "absen"))
         b.izinKerjaAktif.forEach { add(Tugas("Izin kerja ${it.jenis}", "Terpasang oleh ${it.pemasangNama}", false, "izin_kerja")) }
         b.padam.forEach { add(Tugas("Jendela padam ${it.nomorIzin}", "Cek dua orang sebelum energize", false, "padam", true)) }
         b.alat.filter { it.dipegangSaya }.forEach { add(Tugas("Kembalikan ${it.nama}", if (it.kalibrasiLewat) "Kalibrasi lewat, kembalikan hari ini" else "Atas nama Anda, ${it.kode}", false, "alat", it.kalibrasiLewat)) }
@@ -715,6 +725,7 @@ fun LayarLainnya() {
     val bagian = listOf(
         "Kerja harian" to buildList {
             add(Fitur(Icons.Outlined.Fingerprint, "Absen", "Masuk, pulang, riwayat", "absen"))
+            add(Fitur(Icons.Outlined.AddLocationAlt, "Lokasi baru", "Proyek belum ada di daftar", "lokasi_baru"))
             add(Fitur(Icons.AutoMirrored.Outlined.Assignment, "Laporan", "Progres dan foto", "laporan"))
             add(Fitur(Icons.AutoMirrored.Outlined.EventNote, "Pengajuan", "Izin, cuti, lembur, SPPD", "pengajuan"))
             add(Fitur(Icons.Outlined.CalendarMonth, "Jadwal", "Penugasan dan jam kerja", "jadwal"))

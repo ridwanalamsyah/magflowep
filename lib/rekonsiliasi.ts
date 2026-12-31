@@ -1,6 +1,6 @@
 /**
  * Mesin rekonsiliasi mutasi bank otomatis (Fase 4 — W-Akuntansi).
- * Mem-parse berkas CSV mutasi rekening (tanggal,keterangan,arah,nominal) lalu
+ * Membaca berkas CSV mutasi rekening dari internet banking lalu
  * mencocokkan otomatis dengan daftar piutang (invoice) dan hutang vendor.
  */
 
@@ -62,14 +62,101 @@ export function bacaTanggal(teks: string): string | null {
   return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === iso ? iso : null;
 }
 
+type BarisMutasi = Omit<MutasiBank, "id" | "status" | "referensi">;
+type HasilMutasi = BarisMutasi[] & { dilewati?: number };
+
+const KELUAR = /^(keluar|db|dr|debit|debet|d)$/i;
+const MASUK = /^(masuk|cr|kredit|credit|k|c)$/i;
+
+/** Letak kolom di berkas bank, dibaca dari judul kolomnya. */
+interface Kolom {
+  pemisah: string;
+  tanggal: number;
+  ket: number[];
+  debit: number;
+  kredit: number;
+  nominal: number;
+  arah: number;
+}
+
+function bacaJudul(baris: string): Kolom | null {
+  for (const pemisah of [";", "\t", ",", "|"]) {
+    const k = pecahBaris(baris, pemisah).map((x) => x.toLowerCase().replace(/["'().]/g, "").trim());
+    const cari = (p: RegExp) => k.findIndex((x) => p.test(x));
+    const tanggal = cari(/^(tanggal|tgl|date|posting date|transaction date|post date|trx date)/);
+    if (k.length < 3 || tanggal < 0) continue;
+    const debit = cari(/^(mutasi )?(debit|debet|db|withdrawal|keluar)( amount| idr| rp)?$/);
+    const kredit = cari(/^(mutasi )?(kredit|credit|cr|deposit|masuk)( amount| idr| rp)?$/);
+    const nominal = cari(/^(nominal|jumlah|amount|mutasi|nilai)/);
+    const arah = cari(/^(arah|jenis|tipe|type|db\/cr|d\/k|d\/c|dbcr|debit\/kredit|debet\/kredit|debit\/credit)/);
+    if (!(debit >= 0 && kredit >= 0) && nominal < 0) continue;
+    const ket = k.flatMap((x, i) => (/(keterangan|uraian|deskripsi|description|remark|berita|narasi|transaksi$)/.test(x) && i !== tanggal && i !== arah && i !== nominal ? [i] : []));
+    return { pemisah, tanggal, ket, debit, kredit, nominal, arah };
+  }
+  return null;
+}
+
+/** Tanggal di berkas bank: juga menerima jam di belakangnya, tahun dua angka, dan "02/12" tanpa tahun. */
+function tanggalBank(teks: string, tahun: number | null): string | null {
+  const t = teks.replace(/^'/, "").trim().split(/[ T]/)[0];
+  const pendek = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2}))?$/.exec(t);
+  if (!pendek) return bacaTanggal(t);
+  const y = pendek[3] ? 2000 + Number(pendek[3]) : tahun;
+  return y ? bacaTanggal(`${pendek[1]}/${pendek[2]}/${y}`) : null;
+}
+
+/** Nominal yang mungkin membawa penanda arah: "1.270.000,00 CR", "-50.000". */
+function nominalBank(teks: string): { nilai: number; arah: "masuk" | "keluar" | null } {
+  const m = /^([-+(]?)\s*(.*?)\)?\s*(CR|DB|DR|K|D|C)?$/i.exec(teks.trim())!;
+  const arah = m[3] ? (KELUAR.test(m[3]) ? "keluar" : "masuk") : /[-(]/.test(m[1]) ? "keluar" : null;
+  return { nilai: bacaNominal(m[2]), arah };
+}
+
 /**
- * Parse teks CSV mutasi bank sederhana (pemisah koma atau titik koma):
- * `2026-11-28,Transfer masuk PLN UIT,masuk,1270000000`
- * Baris yang tidak terbaca dilewati dan dihitung di `dilewati`.
+ * Membaca CSV mutasi rekening apa adanya dari internet banking: pemisah koma, titik koma, tab, atau garis tegak;
+ * baris pembuka bank dilewati; arah boleh berupa kolom debit dan kredit, kolom DB/CR, atau penanda di belakang nominal.
+ * Bentuk sederhana `2026-11-28,Transfer masuk PLN UIT,masuk,1270000000` tetap diterima.
+ * Baris transaksi yang tidak terbaca dihitung di `dilewati`.
  */
 export function parseMutasiCsv(teks: string) {
   const baris = teks.replace(/^\uFEFF/, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const hasil: Omit<MutasiBank, "id" | "status" | "referensi">[] & { dilewati?: number } = [];
+  // Berkas bank memuat nomor rekening dan periode sebelum judul kolomnya.
+  const letak = baris.findIndex((b) => bacaJudul(b));
+  const kolom = letak >= 0 ? bacaJudul(baris[letak]) : null;
+  if (!kolom || (kolom.debit < 0 && kolom.kredit < 0 && kolom.nominal === 3 && kolom.arah === 2)) return bacaSederhana(baris);
+
+  const tahun = Number(/\b(20\d{2})\b/.exec(baris.slice(0, letak).filter((b) => /period|tanggal|date/i.test(b)).join(" "))?.[1]) || null;
+  const hasil: HasilMutasi = [];
+  hasil.dilewati = 0;
+  for (const line of baris.slice(letak + 1)) {
+    const isi = pecahBaris(line, kolom.pemisah);
+    const tgl = isi[kolom.tanggal] ?? "";
+    // Baris saldo dan total di bawah tabel bukan transaksi.
+    if (!/^'?\d/.test(tgl)) continue;
+    const tanggal = tanggalBank(tgl, tahun);
+    const keterangan = kolom.ket.map((i) => isi[i]).filter(Boolean).join(" ").replace(/\s+/g, " ").trim() || "Tanpa keterangan";
+    let nominal = 0;
+    let arah: "masuk" | "keluar" | null = null;
+    if (kolom.debit >= 0 && kolom.kredit >= 0) {
+      const d = nominalBank(isi[kolom.debit] ?? "").nilai;
+      const k = nominalBank(isi[kolom.kredit] ?? "").nilai;
+      nominal = d || k;
+      arah = d && !k ? "keluar" : k && !d ? "masuk" : null;
+    } else {
+      // Penanda DB atau CR sering berada di kolom tanpa judul tepat setelah nominal.
+      const n = nominalBank(isi[kolom.nominal] ?? "");
+      const tanda = [isi[kolom.arah] ?? "", isi[kolom.nominal + 1] ?? ""].map((x) => (KELUAR.test(x) ? "keluar" : MASUK.test(x) ? "masuk" : null));
+      nominal = n.nilai;
+      arah = tanda[0] ?? n.arah ?? (tanda[1] as "masuk" | "keluar" | null);
+    }
+    if (!tanggal || !arah || nominal <= 0) hasil.dilewati++;
+    else hasil.push({ tanggal, keterangan: keterangan.slice(0, 300), arah, nominal });
+  }
+  return hasil;
+}
+
+function bacaSederhana(baris: string[]) {
+  const hasil: HasilMutasi = [];
   hasil.dilewati = 0;
   for (const line of baris) {
     if (/^"?tanggal/i.test(line)) continue; // judul kolom
@@ -78,7 +165,7 @@ export function parseMutasiCsv(teks: string) {
     const [tanggalRaw, keterangan, arahRaw] = kolom;
     const tanggal = bacaTanggal(tanggalRaw ?? "");
     const nominal = bacaNominal(kolom.slice(3).join(",").replace(/,+$/, ""));
-    const arah = /^(keluar|db|debit|debet|d)$/i.test(arahRaw ?? "") ? "keluar" : /^(masuk|cr|kredit|credit|k)$/i.test(arahRaw ?? "") ? "masuk" : null;
+    const arah = KELUAR.test(arahRaw ?? "") ? "keluar" : MASUK.test(arahRaw ?? "") ? "masuk" : null;
     if (!tanggal || !keterangan || !arah || nominal <= 0) {
       hasil.dilewati++;
       continue;

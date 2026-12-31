@@ -23,8 +23,12 @@ const pathFoto = z.string().regex(/^[a-z0-9_]+\/[0-9a-f-]{36}\/[\w.-]+$/);
 
 export const SKEMA_AKSI = {
   absen: z.object({
-    jenis: z.enum(["masuk", "pulang"]),
-    siteId: uuid,
+    /** "pindah" mencatat orang yang sudah absen masuk lalu berpindah ke tempat yang belum ada di sistem. */
+    jenis: z.enum(["masuk", "pulang", "pindah"]),
+    siteId: uuid.optional(),
+    /** Tempat yang belum dimasukkan manajemen. Absennya baru tercatat setelah disetujui. */
+    lokasiBaru: z.object({ nama: teks(160), klien: z.string().trim().max(160).optional(), pekerjaan: teks(300) }).optional(),
+    lokasiBaruId: uuid.optional(),
     lat,
     lng,
     akurasi: z.number().min(0).max(10000),
@@ -36,7 +40,7 @@ export const SKEMA_AKSI = {
     percobaanWajah: z.number().int().min(1).max(10),
     alasanLuarArea: z.string().trim().max(300).optional(),
     fotoPath: pathFoto.optional(),
-  }),
+  }).refine((d) => d.siteId || d.lokasiBaru || d.lokasiBaruId, { message: "Pilih tempat kerjanya dulu", path: ["siteId"] }),
   anomali_lokasi: z.object({
     siteId: uuid.optional(),
     alasan: z.enum(["aplikasi_mock", "akurasi_buruk", "loncatan_lokasi"]),

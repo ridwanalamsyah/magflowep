@@ -285,11 +285,11 @@ export default async function Keuangan({ searchParams }: { searchParams: Promise
             isian={[
               {
                 nama: "csv",
-                label: "Berkas CSV",
+                label: "Berkas mutasi rekening (CSV)",
                 tipe: "berkas",
                 wajib: true,
                 lebar: "penuh",
-                petunjuk: "Satu baris per transaksi: tanggal,keterangan,masuk atau keluar,nominal. Contoh: 2026-12-01,Transfer PLN termin 2,masuk,1212500000",
+                petunjuk: "Unduh mutasi dari internet banking dalam bentuk CSV, lalu pilih berkasnya di sini. Tidak perlu diubah dulu.",
               },
             ]}
           />

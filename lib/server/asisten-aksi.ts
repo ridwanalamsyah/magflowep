@@ -65,7 +65,7 @@ const TINDAKAN: Record<string, Tindakan> = {
   proyek_buat: { judul: "Buat proyek", peran: ["direktur"], halaman: "/kantor/proyek", catatan: "nilaiKontrak rupiah penuh, 0 bila belum diketahui" },
   proyek_ubah: { judul: "Ubah proyek", peran: P, halaman: (d) => `/kantor/proyek/${d.id}`, tabel: "projects", catatan: "kirim semua isian, termasuk yang tidak berubah" },
   proyek_status: { judul: "Ubah status proyek", peran: P, halaman: (d) => `/kantor/proyek/${d.id}`, tabel: "projects" },
-  site_buat: { judul: "Tambah site", peran: P, halaman: proyek("tim"), catatan: "minta koordinat dari pengguna, jangan dikira-kira" },
+  site_buat: { judul: "Tambah site", peran: P, halaman: proyek("tim"), catatan: "minta tautan bagikan dari Google Maps dan isikan ke tautanPeta; jangan pernah mengira-ngira titik atau meminta koordinat" },
   penugasan_tambah: { judul: "Tugaskan karyawan ke site", peran: ["hr", "pm", "direktur"], halaman: "/kantor/tim", catatan: "selesai boleh kosong bila belum tahu" },
   jadwal_simpan: { judul: "Simpan pekerjaan jadwal", peran: P, halaman: proyek("jadwal"), tabel: "project_tasks", catatan: "tanpa id = pekerjaan baru; bobot persen" },
   jadwal_progres: { judul: "Ubah progres pekerjaan", peran: P, halaman: "/kantor/proyek", tabel: "project_tasks" },
@@ -219,7 +219,7 @@ const LABEL: Record<string, string> = {
   noHp: "Nomor HP", nilaiKontrak: "Nilai kontrak", modalDisetor: "Modal disetor", estimasiNilai: "Perkiraan nilai", nilaiHps: "Nilai HPS", hpp: "Perkiraan HPP", subtotal: "Nilai sebelum PPN", jatuhTempo: "Jatuh tempo",
   terminHari: "Tempo (hari)", terminPersen: "Termin (%)", persen: "Persen", ppnPersen: "PPN (%)", klienNama: "Klien", klienKode: "Kode klien", klienAlamat: "Alamat", klienNpwp: "NPWP", kontakNama: "Kontak", kontakHp: "HP kontak",
   barangTeks: "Barang", tarifHarian: "Tarif per hari", hari: "Lama (hari)", tenor: "Cicilan (bulan)", kalibrasiSampai: "Kalibrasi sampai", kodeAset: "Kode alat", syaratAk3: "Wajib AK3", jenisKontrak: "Jenis kontrak",
-  intervalBulan: "Setiap (bulan)", siap: "Siap", lat: "Lintang", lng: "Bujur", radius: "Radius (m)", jamMasuk: "Jam masuk", jamPulang: "Jam pulang", teknisiNama: "Teknisi", setuju: "Keputusan", aktif: "Dibuka", item: "Rincian", objek: "Jenis",
+  intervalBulan: "Setiap (bulan)", siap: "Siap", lat: "Lintang", lng: "Bujur", radius: "Radius (m)", tautanPeta: "Tautan peta", jamMasuk: "Jam masuk", jamPulang: "Jam pulang", teknisiNama: "Teknisi", setuju: "Keputusan", aktif: "Dibuka", item: "Rincian", objek: "Jenis",
   poId: "PO", stokId: "Barang", keGudang: "Masuk ke stok gudang", barang: "Barang", berikut: "Hubungi lagi", retensi: "Tagih retensi", retensiPersen: "Retensi (%)", retensiSampai: "Retensi ditagih mulai", hariTambah: "Tambahan waktu (hari)", dibutuhkan: "Dibutuhkan", ujiUlang: "Uji ulang", tingkat: "Tingkat SP", isi: "Isi",
 };
 const NILAI: Record<string, string> = {

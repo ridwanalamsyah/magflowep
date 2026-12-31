@@ -7,7 +7,8 @@ import { PerkiraanSingkat, RingkasanDirektur, type ButirRingkas } from "@/compon
 import { SapaanLangit, waktuHari, type LokasiCuaca } from "@/components/kantor/sapaan-langit";
 import { Bagian, IkonPanel, type NamaIkon } from "@/components/kantor/ui";
 import { formatRupiahRingkas, formatTanggalPendek } from "@/lib/format";
-import { hitungAntrean, muatAntrean, type GrupAntrean } from "@/lib/server/antrean";
+import { FormLembar } from "@/components/kantor/form-lembar";
+import { hitungAntrean, muatAntrean, type ButirAntrean, type GrupAntrean } from "@/lib/server/antrean";
 import { konteksKantor, proyekSaya, punya, punyaGlobal } from "@/lib/server/kantor";
 import { bolehPanduan, muatPanduanAwal, ringkasPanduan } from "@/lib/server/panduan-awal";
 import { muatPekerjaan } from "@/lib/server/pekerjaan";
@@ -15,7 +16,8 @@ import { progresProyek } from "@/lib/server/proyek";
 
 export const dynamic = "force-dynamic";
 
-function Tindakan({ grup, id }: { grup: GrupAntrean["id"]; id: string }) {
+function Tindakan({ grup, butir }: { grup: GrupAntrean["id"]; butir: ButirAntrean }) {
+  const id = butir.id;
   const putuskan = (objek: string) => (
     <>
       <TombolAksi aksi="pengajuan_putuskan" payload={{ objek, id, keputusan: "disetujui" }} label="Setujui" tahan />
@@ -34,6 +36,27 @@ function Tindakan({ grup, id }: { grup: GrupAntrean["id"]; id: string }) {
       return putuskan("requests");
     case "absen":
       return putuskan("attendance");
+    case "lokasi":
+      return (
+        <>
+          <FormLembar
+            label="Setujui"
+            varian="utama"
+            judul="Setujui lokasi baru"
+            ket="Titiknya sudah terisi dari HP. Setelah disetujui, orangnya ditugaskan di sana dan absennya tercatat."
+            aksi="lokasi_baru_setujui"
+            tetap={{ id }}
+            tombol="Setujui"
+            berhasil="Lokasi disetujui dan absen tercatat"
+            isian={[
+              { nama: "tujuan", label: "Masukkan ke", tipe: "pilih", wajib: true, lebar: "penuh", bawaan: butir.lokasi!.bawaan, opsi: butir.lokasi!.opsi },
+              { nama: "nama", label: "Nama lokasi", wajib: true, bawaan: butir.lokasi!.nama },
+              { nama: "klien", label: "Klien", bawaan: butir.lokasi!.klien ?? undefined },
+            ]}
+          />
+          <TombolAksi aksi="lokasi_baru_tolak" payload={{ id }} label="Tolak" varian="bahaya" alasan={{ label: "Alasan, dibaca oleh orangnya", wajib: true }} />
+        </>
+      );
     case "reimburse":
       return putuskan("reimbursements");
     case "perangkat":
@@ -83,6 +106,7 @@ function Tindakan({ grup, id }: { grup: GrupAntrean["id"]; id: string }) {
 const IKON_GRUP: Record<GrupAntrean["id"], NamaIkon> = {
   pengajuan: "pengajuan",
   absen: "absen",
+  lokasi: "proyek",
   reimburse: "reimburse",
   laporan: "laporan",
   perangkat: "perangkat",
@@ -117,6 +141,7 @@ const GRUP_DARURAT = new Set<GrupAntrean["id"]>(["sos", "insiden"]);
 const KELOMPOK: Record<GrupAntrean["id"], KelompokPutusan> = {
   pengajuan: "orang",
   absen: "orang",
+  lokasi: "orang",
   perangkat: "orang",
   reimburse: "uang",
   po: "uang",
@@ -388,7 +413,7 @@ export default async function HariIni() {
                           {b.tautan && (
                             <>
                               {" · "}
-                              <Link prefetch={false} href={b.tautan.href} target={b.tautan.href.startsWith("/api/") ? "_blank" : undefined} className="font-medium text-aksen hover:underline">
+                              <Link prefetch={false} href={b.tautan.href} target={/^(\/api\/|https:)/.test(b.tautan.href) ? "_blank" : undefined} className="font-medium text-aksen hover:underline">
                                 {b.tautan.label}
                               </Link>
                             </>
@@ -397,7 +422,7 @@ export default async function HariIni() {
                       </div>
                     </div>
                     <div className="aksi-putusan flex shrink-0 flex-wrap items-start gap-2 pl-[54px] md:pl-0">
-                      <Tindakan grup={g.id} id={b.id} />
+                      <Tindakan grup={g.id} butir={b} />
                     </div>
                   </li>
                 ));

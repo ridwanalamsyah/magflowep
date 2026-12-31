@@ -2,6 +2,8 @@ import { cache } from "react";
 import { namaInsiden } from "@/lib/kontrak/hp";
 import type { Konteks } from "@/lib/server/konteks";
 import { proyekSaya, punya, punyaGlobal } from "@/lib/server/kantor";
+import { muatLokasiMenunggu } from "@/lib/server/lokasi-baru";
+import { tautanPeta } from "@/lib/tempat";
 
 /** Antrean keputusan Panel Kantor per peran. Dibaca dengan JWT pengguna (RLS berlaku). */
 
@@ -13,12 +15,15 @@ export interface ButirAntrean {
   tautan?: { href: string; label: string };
   /** Harus diputuskan satu per satu, tidak ikut persetujuan bersama. */
   sendiri?: boolean;
+  /** Isian awal form persetujuan lokasi baru. */
+  lokasi?: { nama: string; klien: string | null; opsi: { nilai: string; label: string }[]; bawaan?: string };
 }
 
 export interface GrupAntrean {
   id:
     | "pengajuan"
     | "absen"
+    | "lokasi"
     | "reimburse"
     | "laporan"
     | "perangkat"
@@ -91,7 +96,7 @@ export const muatAntrean = cache(async (ctx: Konteks): Promise<GrupAntrean[]> =>
   const hse = punya(ctx, ["hse"]);
 
   const kosong = Promise.resolve({ data: [] as Record<string, unknown>[] });
-  const [rq, at, rb, dr, dv, po, op, qt, sos, ins, tk, bs, uj, inv, emp, st] = await Promise.all([
+  const [rq, at, rb, dr, dv, po, op, qt, sos, ins, tk, bs, uj, inv, lok, emp, st] = await Promise.all([
     hrDir || pm ? sb.from("requests").select("id, employee_id, jenis, mulai, selesai, jam, alasan, created_at").eq("status", "menunggu").order("created_at") : kosong,
     hrDir || pm
       ? sb.from("attendance").select("id, employee_id, site_id, jenis, waktu_server, jarak_m, alasan_luar_area, skor_wajah, wajah_cocok").eq("status", "menunggu").order("waktu_server")
@@ -114,6 +119,7 @@ export const muatAntrean = cache(async (ctx: Konteks): Promise<GrupAntrean[]> =>
     pm || dir ? sb.from("bast_handovers").select("id, nomor, judul, project_id, revisi_catatan, revisi_at").eq("status", "menunggu_ttd").not("revisi_at", "is", null).order("revisi_at") : kosong,
     pm || dir ? sb.from("test_records").select("id, kode_verif, judul, lulus, project_id, tanggal").is("ditinjau_at", null).not("project_id", "is", null).order("tanggal") : kosong,
     antreanInvestor(ctx),
+    hrDir || pm ? muatLokasiMenunggu(ctx) : [],
     ctx.admin.from("employees").select("id, nama"),
     ctx.admin.from("sites").select("id, nama"),
   ]);
@@ -158,6 +164,19 @@ export const muatAntrean = cache(async (ctx: Konteks): Promise<GrupAntrean[]> =>
           .filter(Boolean)
           .join(" · "),
         waktu: tgl(r.created_at as string),
+      })),
+    },
+    {
+      id: "lokasi",
+      judul: "Lokasi baru",
+      butir: lok.filter((l) => dir || l.employeeId !== ctx.pegawai.id).map((l) => ({
+        id: l.id,
+        judul: `${n(l.employeeId)} bekerja di ${l.nama}`,
+        rincian: [l.klien, l.pekerjaan, ...l.absen.slice(-4).map((a) => `${a.jenis} ${tgl(a.waktu)} ${jam(a.waktu)}${a.wajahCocok ? "" : " (wajah tidak cocok)"}`)].filter(Boolean).join(" · "),
+        waktu: `${tgl(l.waktu)}, ${jam(l.waktu)}`,
+        tautan: { href: tautanPeta(l), label: "Lihat di peta" },
+        sendiri: true,
+        lokasi: { nama: l.nama, klien: l.klien, opsi: l.opsi, bawaan: l.bawaan },
       })),
     },
     {

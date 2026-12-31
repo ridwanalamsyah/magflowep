@@ -894,7 +894,7 @@ export const ATURAN: Record<JenisKelola, Aturan> = {
       ...terpakai("Cabut dulu peran atau tautan proyeknya.", ["user_roles", "employee_id"]),
       ...terpakai(
         "Orang ini sudah punya riwayat kerja. Nonaktifkan saja.",
-        ["assignments", "employee_id"], ["attendance", "employee_id"], ["absen_manual", "employee_id"], ["daily_reports", "employee_id"], ["requests", "employee_id"], ["reimbursements", "employee_id"],
+        ["assignments", "employee_id"], ["attendance", "employee_id"], ["lokasi_baru", "employee_id"], ["absen_manual", "employee_id"], ["daily_reports", "employee_id"], ["requests", "employee_id"], ["reimbursements", "employee_id"],
         ["payroll_lines", "employee_id"], ["hak_gaji", "employee_id"], ["gaji_awal", "employee_id"], ["salary_components", "employee_id"], ["kasbon", "employee_id"], ["certificates", "employee_id"], ["trainings", "employee_id"], ["performance_reviews", "employee_id"], ["surat_karyawan", "employee_id"],
         ["incidents", "pelapor_id"], ["toolbox_meetings", "pemimpin_id"], ["inspections", "petugas_id"], ["work_permits", "pemasang_id"], ["dana_operasional", "diajukan_oleh"],
         ["equipment_assets", "dipegang_oleh"], ["equipment_handovers", "employee_id"], ["vehicles", "dipegang_oleh"], ["vehicle_logs", "employee_id"],

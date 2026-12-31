@@ -8,6 +8,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Looper
 import id.magflow.fieldops.data.Sesi
+import id.magflow.fieldops.data.LokasiBaru
 import id.magflow.fieldops.data.Site
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -27,6 +28,8 @@ enum class MasalahLokasi(val kode: String, val pesan: String) {
 }
 
 object Lokasi {
+    /** Sama dengan server: laporan dalam jarak ini dianggap tempat yang sama. */
+    private const val JARAK_LOKASI_SAMA_M = 500.0
     const val BATAS_AKURASI_M = 100f
     const val BATAS_KECEPATAN_KMJ = 150.0
 
@@ -81,6 +84,16 @@ object Lokasi {
         if (jarak(bawaan) <= bawaan.radiusM) return bawaan
         val terdekat = daftar.minByOrNull(::jarak)
         return daftar.filter { jarak(it) <= it.radiusM }.minByOrNull(::jarak) ?: (if (masuk) terdekat else null) ?: bawaan
+    }
+
+    /**
+     * Laporan lokasi baru yang dipakai untuk absen di titik ini: yang jaraknya dekat, atau saat pulang,
+     * tempat absen hari ini walau orangnya sudah bergeser.
+     */
+    fun pilihLokasiBaru(lat: Double, lng: Double, daftar: List<LokasiBaru>, pulang: Boolean): LokasiBaru? {
+        fun jarak(l: LokasiBaru) = jarakM(lat, lng, l.lat, l.lng)
+        return daftar.filter { jarak(it) <= JARAK_LOKASI_SAMA_M }.minByOrNull(::jarak)
+            ?: if (pulang) daftar.filter { it.hariIni }.minByOrNull(::jarak) else null
     }
 
     /** Periksa titik: lokasi palsu, akurasi buruk, atau loncatan > 150 km/jam dari titik sah terakhir. */

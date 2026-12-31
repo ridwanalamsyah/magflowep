@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Handshake
 import androidx.compose.material.icons.outlined.HealthAndSafety
@@ -97,6 +98,7 @@ data class InfoFitur(val label: String, val ikon: ImageVector, val kategori: Kat
 
 /** Satu sumber kebenaran ikon dan warna fitur, dipakai di grid, aksi cepat, tugas, dan kepala layar. */
 val KATALOG: Map<String, InfoFitur> = mapOf(
+    "lokasi_baru" to InfoFitur("Lokasi baru", Icons.Outlined.AddLocationAlt, Kategori.HADIR),
     "absen" to InfoFitur("Absen", Icons.Outlined.Fingerprint, Kategori.HADIR),
     "jadwal" to InfoFitur("Jadwal shift", Icons.Outlined.CalendarMonth, Kategori.HADIR),
     "pengajuan" to InfoFitur("Pengajuan", Icons.AutoMirrored.Outlined.EventNote, Kategori.HADIR),

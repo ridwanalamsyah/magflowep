@@ -4,6 +4,8 @@ import { formatRupiah } from "@/lib/format";
 import { normalisasiKolom } from "@/lib/kontrak/uji";
 import { hitungWaktuSalat, tanggalLokal } from "@/lib/salat";
 import { VERSI_APLIKASI } from "@/lib/versi-aplikasi";
+import { absenTunda } from "@/lib/server/lokasi-baru";
+import { zonaDariTitik } from "@/lib/tempat";
 import { bacaKonteks, punyaPeran, tangani, wajibInternal } from "@/lib/server/konteks";
 
 export const dynamic = "force-dynamic";
@@ -212,6 +214,14 @@ export const GET = tangani(async (req: Request) => {
     }));
   }
 
+  // Lokasi yang belum dimasukkan manajemen: absennya sudah terkirim, tetapi menunggu disetujui.
+  const [{ data: lokasiTunda }, tunda] = await Promise.all([
+    sb.from("lokasi_baru").select("id, nama, klien, pekerjaan, lat, lng").eq("employee_id", saya).eq("status", "menunggu").order("created_at", { ascending: false }),
+    absenTunda(ctx, saya, hariIni),
+  ]);
+  const tundaMasuk = tunda.find((a) => a.jenis === "masuk");
+  const tundaPulang = tunda.find((a) => a.jenis === "pulang");
+
   const masukSaya = ((absenSaya.data ?? []) as Baris[]).find((a) => a.jenis === "masuk");
   const pulangSaya = ((absenSaya.data ?? []) as Baris[]).find((a) => a.jenis === "pulang");
   const lemburBulan = ((reqSaya.data ?? []) as Baris[])
@@ -249,10 +259,14 @@ export const GET = tangani(async (req: Request) => {
     salat: site ? hitungWaktuSalat(hariIni, site.lat, site.lng, zona) : null,
     tim,
     absenHariIni: {
-      masuk: s(masukSaya?.waktu_server),
-      statusMasuk: s(masukSaya?.status),
-      pulang: s(pulangSaya?.waktu_server),
+      masuk: s(masukSaya?.waktu_server ?? tundaMasuk?.waktu_server),
+      statusMasuk: masukSaya ? s(masukSaya.status) : tundaMasuk ? "menunggu" : null,
+      pulang: s(pulangSaya?.waktu_server ?? tundaPulang?.waktu_server),
     },
+    lokasiBaru: ((lokasiTunda ?? []) as Baris[]).map((l) => ({
+      id: l.id, nama: l.nama, klien: l.klien, pekerjaan: l.pekerjaan, lat: Number(l.lat), lng: Number(l.lng),
+      zonaWaktu: zonaDariTitik({ lat: Number(l.lat), lng: Number(l.lng) }), hariIni: tunda.some((a) => a.lokasi_id === l.id),
+    })),
     fitToWorkHariIni: Boolean(ftw.data?.length),
     tbmHariIni: tbm.data ? { id: (tbm.data as Baris).id, topik: (tbm.data as Baris).topik } : null,
     laporanHariIni: laporanHariIni

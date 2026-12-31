@@ -8,6 +8,7 @@ import { angkaTulis, barisKosong, barisLengkap, susunBaris, type IsiBaris, type 
 import { TombolTahan } from "@/components/web/tombol-tahan";
 import { unggahFotoProyek } from "@/components/kantor/foto-proyek";
 import { kirimMutasiDb } from "@/lib/db-mutasi";
+import { bacaNilaiTitik, PilihTitik } from "@/components/kantor/pilih-titik";
 
 type Payload = Record<string, unknown>;
 
@@ -176,7 +177,7 @@ export function TombolAksi({
 export interface IsianForm {
   nama: string;
   label: string;
-  tipe?: "teks" | "angka" | "rupiah" | "tanggal" | "waktu" | "bulan" | "pilih" | "panjang" | "email" | "hp" | "centang" | "berkas" | "foto" | "baris" | "desimal";
+  tipe?: "teks" | "angka" | "rupiah" | "tanggal" | "waktu" | "bulan" | "pilih" | "panjang" | "email" | "hp" | "centang" | "berkas" | "foto" | "baris" | "desimal" | "jam" | "titik";
   opsi?: { nilai: string; label: string }[];
   wajib?: boolean;
   bawaan?: string;
@@ -195,6 +196,8 @@ export interface IsianForm {
   datar?: string;
   ringkas?: RingkasBaris;
   tambah?: string;
+  /** Untuk tipe "titik": nama isian yang berisi luas area absen (meter). Titiknya dikirim sebagai lat dan lng. */
+  luasDari?: string;
 }
 
 /** Form generik: nama isian = kunci payload. Angka/rupiah dikirim sebagai number. */
@@ -274,7 +277,8 @@ function IsiFormAksi({
         continue;
       }
       const v = (nilai[i.nama] ?? "").trim();
-      if (i.tipe === "centang") payload[i.nama] = v === "ya";
+      if (i.tipe === "titik") Object.assign(payload, bacaNilaiTitik(v) ?? {});
+      else if (i.tipe === "centang") payload[i.nama] = v === "ya";
       else if (v === "") {
         if (i.kosongNull) payload[i.nama] = null;
       } else if (i.tipe === "angka" || i.tipe === "rupiah") payload[i.nama] = Number(v.replace(/\D/g, ""));
@@ -357,6 +361,11 @@ function IsiFormAksi({
             <EditorBaris kolom={i.kolom!} baris={baris[i.nama]} ubah={(b) => setBaris((x) => ({ ...x, [i.nama]: b }))} tetap={i.barisTetap} ringkas={i.ringkas} tambah={i.tambah} />
             {i.petunjuk && <p className="text-[12px] text-samar">{i.petunjuk}</p>}
           </fieldset>
+        ) : i.tipe === "titik" ? (
+          <fieldset key={i.nama} className="space-y-1 sm:col-span-2">
+            <legend className="mb-1 text-label text-teks-2">{i.label}</legend>
+            <PilihTitik nilai={nilai[i.nama]} ubah={(v) => setNilai((n) => ({ ...n, [i.nama]: v }))} radius={Number(nilai[i.luasDari ?? ""]) || 150} />
+          </fieldset>
         ) : (
           <label key={i.nama} className={`block space-y-1 ${i.lebar === "setengah" ? "" : i.tipe === "panjang" || i.lebar === "penuh" ? "sm:col-span-2" : ""}`}>
             <span className="text-label text-teks-2">
@@ -414,7 +423,7 @@ function IsiFormAksi({
               </span>
             ) : (
               <input
-                type={i.tipe === "tanggal" ? "date" : i.tipe === "waktu" ? "datetime-local" : i.tipe === "bulan" ? "month" : i.tipe === "email" ? "email" : i.tipe === "hp" ? "tel" : "text"}
+                type={i.tipe === "tanggal" ? "date" : i.tipe === "waktu" ? "datetime-local" : i.tipe === "bulan" ? "month" : i.tipe === "jam" ? "time" : i.tipe === "email" ? "email" : i.tipe === "hp" ? "tel" : "text"}
                 list={i.saran?.length ? `${idSaran}-${i.nama}` : undefined}
                 inputMode={i.tipe === "angka" || i.tipe === "rupiah" ? "numeric" : i.tipe === "desimal" ? "decimal" : undefined}
                 value={i.tipe === "rupiah" && nilai[i.nama] ? Number(nilai[i.nama].replace(/\D/g, "") || 0).toLocaleString("id-ID") : nilai[i.nama]}

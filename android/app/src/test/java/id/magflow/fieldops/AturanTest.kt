@@ -4,6 +4,7 @@ import id.magflow.fieldops.data.CuacaJam
 import id.magflow.fieldops.data.KolomUji
 import id.magflow.fieldops.data.MasukanUji
 import id.magflow.fieldops.data.PrakiraanCuaca
+import id.magflow.fieldops.data.LokasiBaru
 import id.magflow.fieldops.data.Site
 import id.magflow.fieldops.ui.layar.BUTIR_APD
 import id.magflow.fieldops.ui.layar.BUTIR_PADAM
@@ -45,6 +46,17 @@ class AturanTest {
         assertEquals("B", Lokasi.pilihSite(-6.95, 107.7, a, semua, masuk = true).id)
         assertEquals("A", Lokasi.pilihSite(-6.95, 107.7, a, semua, masuk = false).id)
         assertEquals("A", Lokasi.pilihSite(-6.95, 107.7, a, emptyList(), masuk = true).id)
+    }
+
+    @Test fun lokasiBaruDikenaliDariJarak() {
+        val x = LokasiBaru("X", "Pabrik X", lat = -6.2, lng = 106.8, hariIni = true)
+        val y = LokasiBaru("Y", "Pabrik Y", lat = -6.9, lng = 107.6)
+        val semua = listOf(x, y)
+        assertEquals("Y", Lokasi.pilihLokasiBaru(-6.902, 107.6, semua, pulang = false)?.id)
+        // Jauh dari semuanya: masuk berarti tempat lain, pulang tetap di tempat absen hari ini.
+        assertEquals(null, Lokasi.pilihLokasiBaru(-7.5, 110.4, semua, pulang = false))
+        assertEquals("X", Lokasi.pilihLokasiBaru(-7.5, 110.4, semua, pulang = true)?.id)
+        assertEquals(null, Lokasi.pilihLokasiBaru(-7.5, 110.4, listOf(y), pulang = true))
     }
 
     @Test fun jarakHaversine() {

@@ -18,6 +18,7 @@ import { saranKlien, saranVendor } from "@/lib/server/klien-tersimpan";
 import { AksiTagihan } from "../../keuangan/aksi-tagihan";
 import { TombolUnduh } from "@/components/kantor/unduh";
 import { Biaya, Jadwal, Rapat } from "./lanjutan";
+import { isianLokasi } from "./isian-lokasi";
 
 export const dynamic = "force-dynamic";
 
@@ -345,28 +346,12 @@ async function Tim({ ctx, id, sites, siteIds, emp, kelola }: { ctx: Ctx; id: str
                 <FormAksi
                   aksi="site_ubah"
                   tetap={{ id: s.id }}
-                  bisaTutup="Ubah site dan titik absen"
+                  bisaTutup="Ubah lokasi dan jam kerja"
                   tombol="Simpan site"
                   berhasil="Site diperbarui"
                   isian={[
                     { nama: "nama", label: "Nama site", wajib: true, bawaan: s.nama as string, lebar: "penuh" },
-                    { nama: "lat", label: "Lintang", wajib: true, bawaan: String(s.lat) },
-                    { nama: "lng", label: "Bujur", wajib: true, bawaan: String(s.lng) },
-                    { nama: "radius", label: "Radius absen (meter)", tipe: "angka", wajib: true, bawaan: String(s.radius_m) },
-                    {
-                      nama: "zona",
-                      label: "Zona waktu",
-                      tipe: "pilih",
-                      wajib: true,
-                      bawaan: s.zona_waktu as string,
-                      opsi: [
-                        { nilai: "Asia/Jakarta", label: "WIB" },
-                        { nilai: "Asia/Makassar", label: "WITA" },
-                        { nilai: "Asia/Jayapura", label: "WIT" },
-                      ],
-                    },
-                    { nama: "jamMasuk", label: "Jam masuk", wajib: true, bawaan: String(s.jam_masuk).slice(0, 5), petunjuk: "Format 07:30" },
-                    { nama: "jamPulang", label: "Jam pulang", wajib: true, bawaan: String(s.jam_pulang).slice(0, 5), petunjuk: "Format 16:30" },
+                    ...isianLokasi({ titik: `${s.lat},${s.lng}`, radius: Number(s.radius_m), zona: s.zona_waktu as string, jamMasuk: String(s.jam_masuk).slice(0, 5), jamPulang: String(s.jam_pulang).slice(0, 5) }),
                   ]}
                 />
                 <div className="mt-3">
@@ -393,7 +378,7 @@ async function Tim({ ctx, id, sites, siteIds, emp, kelola }: { ctx: Ctx; id: str
         </Bagian>
       )}
       {kelola && (
-        <Bagian judul="Site baru" keterangan="Titik koordinat dan radius dipakai aplikasi untuk memeriksa lokasi absen.">
+        <Bagian judul="Site baru" keterangan="Cari alamatnya atau tempel tautan Google Maps. Aplikasi memakainya untuk memeriksa lokasi absen.">
           <FormAksi
             aksi="site_buat"
             tetap={{ projectId: id }}
@@ -402,23 +387,7 @@ async function Tim({ ctx, id, sites, siteIds, emp, kelola }: { ctx: Ctx; id: str
             berhasil="Site tersimpan"
             isian={[
               { nama: "nama", label: "Nama site", wajib: true, lebar: "penuh" },
-              { nama: "lat", label: "Lintang", wajib: true, petunjuk: "Contoh: -6.30512" },
-              { nama: "lng", label: "Bujur", wajib: true, petunjuk: "Contoh: 107.15240" },
-              { nama: "radius", label: "Radius absen (meter)", tipe: "angka", wajib: true, bawaan: "150" },
-              {
-                nama: "zona",
-                label: "Zona waktu",
-                tipe: "pilih",
-                wajib: true,
-                bawaan: "Asia/Jakarta",
-                opsi: [
-                  { nilai: "Asia/Jakarta", label: "WIB" },
-                  { nilai: "Asia/Makassar", label: "WITA" },
-                  { nilai: "Asia/Jayapura", label: "WIT" },
-                ],
-              },
-              { nama: "jamMasuk", label: "Jam masuk", bawaan: "07:30", petunjuk: "Format 07:30" },
-              { nama: "jamPulang", label: "Jam pulang", bawaan: "16:30", petunjuk: "Format 16:30" },
+              ...isianLokasi(),
             ]}
           />
         </Bagian>

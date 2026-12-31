@@ -27,6 +27,7 @@ data class Beranda(
     val salat: Salat? = null,
     val tim: List<AnggotaTim> = emptyList(),
     val absenHariIni: AbsenHariIni = AbsenHariIni(),
+    val lokasiBaru: List<LokasiBaru> = emptyList(),
     val fitToWorkHariIni: Boolean = false,
     val tbmHariIni: TbmRingkas? = null,
     val laporanHariIni: LaporanStatus? = null,
@@ -121,6 +122,20 @@ data class Profil(
 
 @Serializable
 data class VektorWajah(val sudut: String, val embedding: List<Float> = emptyList())
+
+/** Tempat kerja yang dilaporkan dari HP dan masih menunggu persetujuan manajemen. */
+@Serializable
+data class LokasiBaru(
+    val id: String,
+    val nama: String,
+    val klien: String? = null,
+    val pekerjaan: String = "",
+    val lat: Double,
+    val lng: Double,
+    val zonaWaktu: String = "Asia/Jakarta",
+    /** Ada absen hari ini di tempat ini. */
+    val hariIni: Boolean = false,
+)
 
 @Serializable
 data class Site(

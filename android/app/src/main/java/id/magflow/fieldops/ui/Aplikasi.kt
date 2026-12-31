@@ -271,6 +271,7 @@ private fun Utama(bukaDari: MutableStateFlow<String?>) {
                     layar("akun") { LayarAkun() }
                     layar("keluar") { LayarAkun(mulaiKeluar = true) }
                     layar("absen") { LayarAbsen() }
+                    layar("lokasi_baru") { LayarAbsen(tempatBaru = true) }
                     layar("laporan") { LayarLaporan(null) }
                     layar("laporan/{id}") { LayarLaporan(it.arguments?.getString("id")) }
                     layar("periksa") { LayarPeriksa() }

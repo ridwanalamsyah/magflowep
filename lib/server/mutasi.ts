@@ -3,6 +3,9 @@ import { STATUS_PTKP } from "@/lib/pajak";
 import { TARIF_JKK } from "@/lib/bpjs";
 import { z } from "zod";
 import { zTanggal, zWaktu } from "@/lib/tanggal-sah";
+import { zonaDariTitik } from "@/lib/tempat";
+import { setujuiLokasiBaru, tolakLokasiBaru } from "@/lib/server/lokasi-baru";
+import { cariTempat } from "@/lib/server/tempat";
 import { cocokkanMutasi, parseMutasiCsv } from "@/lib/rekonsiliasi";
 import { KATEGORI_BARANG, ringkasBarang, totalHarga, totalModal, tulisQty, type KategoriBarang } from "@/lib/barang";
 import { hitungTermin, nomorInvoice } from "@/lib/tagihan";
@@ -33,6 +36,9 @@ import {
 const uuid = z.guid();
 const teks = (n: number) => z.string().trim().min(1).max(n);
 const tanggal = zTanggal;
+
+/** Tanpa pilihan, zona waktu mengikuti lokasinya. */
+const zZona = z.enum(["otomatis", "Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"]).optional().transform((v) => (v === "otomatis" ? undefined : v));
 
 /** Semua tindakan Panel Kantor dan Portal Klien; dipakai rute mutasi dan Asisten AI. */
 export const SKEMA = {
@@ -124,10 +130,10 @@ export const SKEMA = {
   site_ubah: z.object({
     id: uuid,
     nama: teks(160),
-    lat: z.coerce.number().min(-11).max(6.5),
+    lat: z.coerce.number({ error: "Pilih lokasinya dulu." }).min(-11).max(6.5),
     lng: z.coerce.number().min(94).max(141.5),
-    radius: z.number().int().min(30).max(2000),
-    zona: z.enum(["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"]),
+    radius: z.coerce.number().int().min(30).max(2000),
+    zona: zZona,
     jamMasuk: z.string().regex(/^\d{2}:\d{2}$/),
     jamPulang: z.string().regex(/^\d{2}:\d{2}$/),
   }),
@@ -215,6 +221,13 @@ export const SKEMA = {
   penugasan_tambah: z.object({ employeeId: uuid, siteId: uuid, mulai: zTanggal, selesai: zTanggal.optional().nullable() }),
   penugasan_ubah: z.object({ id: uuid, mulai: zTanggal, selesai: zTanggal.optional().nullable() }),
   penugasan_akhiri: z.object({ id: uuid }),
+  lokasi_baru_setujui: z.object({
+    id: uuid,
+    tujuan: z.string().regex(/^(baru|(site|proyek):[0-9a-f-]{36})$/i, "Pilih dulu lokasi ini masuk ke mana."),
+    nama: teks(160),
+    klien: z.string().trim().max(160).optional(),
+  }),
+  lokasi_baru_tolak: z.object({ id: uuid, alasan: teks(300) }),
   proyek_buat: z.object({
     kode: z.string().trim().min(3).max(40),
     nama: teks(200),
@@ -399,10 +412,12 @@ export const SKEMA = {
   site_buat: z.object({
     projectId: uuid,
     nama: teks(160),
-    lat: z.coerce.number().min(-11).max(6.5),
-    lng: z.coerce.number().min(94).max(141.5),
-    radius: z.number().int().min(30).max(2000),
-    zona: z.enum(["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"]),
+    lat: z.coerce.number({ error: "Pilih lokasinya dulu." }).min(-11).max(6.5).optional(),
+    lng: z.coerce.number().min(94).max(141.5).optional(),
+    /** Tautan Google Maps sebagai pengganti lat dan lng. */
+    tautanPeta: z.string().trim().max(1000).optional(),
+    radius: z.coerce.number().int().min(30).max(2000).default(150),
+    zona: zZona,
     jamMasuk: z.string().regex(/^\d{2}:\d{2}$/).optional(),
     jamPulang: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   }),
@@ -924,7 +939,7 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
       wajibPeran(ctx, ["pm", "direktur"], st.project_id as string);
       const { error } = await ctx.admin
         .from("sites")
-        .update({ nama: d.nama, lat: d.lat, lng: d.lng, radius_m: d.radius, zona_waktu: d.zona, jam_masuk: d.jamMasuk, jam_pulang: d.jamPulang })
+        .update({ nama: d.nama, lat: d.lat, lng: d.lng, radius_m: d.radius, zona_waktu: d.zona ?? zonaDariTitik(d), jam_masuk: d.jamMasuk, jam_pulang: d.jamPulang })
         .eq("id", d.id);
       if (error) galatDb(error, "Site gagal diperbarui.");
       await catatAudit(ctx, "SITE_UBAH", "sites", d);
@@ -1270,6 +1285,11 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
       return { id: d.id };
     }
 
+    case "lokasi_baru_setujui":
+      return setujuiLokasiBaru(ctx, data as D<"lokasi_baru_setujui">);
+    case "lokasi_baru_tolak":
+      return tolakLokasiBaru(ctx, data as D<"lokasi_baru_tolak">);
+
     case "penugasan_tambah": {
       const d = data as D<"penugasan_tambah">;
       const st = await ambil(ctx, "sites", d.siteId, "id, project_id, nama");
@@ -1360,7 +1380,7 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
       wajibPeran(ctx, ["finance", "direktur"]);
       const d = data as D<"bank_impor">;
       const baris = parseMutasiCsv(d.csv);
-      if (!baris.length) throw new GalatApi(422, "Tidak ada baris yang terbaca. Format: tanggal,keterangan,masuk/keluar,nominal", "data_tidak_valid");
+      if (!baris.length) throw new GalatApi(422, "Transaksi di berkas ini tidak terbaca. Pakai berkas CSV mutasi rekening dari internet banking.", "data_tidak_valid");
       const [{ data: inv }, { data: vb }, { data: ada }, { data: ptg }, { data: prof }] = await Promise.all([
         ctx.admin.from("invoices").select("id, nomor, nominal, ppn, projects(klien), kontrak_klien(klien_nama, kode_faktur)").in("status", ["terkirim", "lewat_tempo"]),
         ctx.admin.from("vendor_bills").select("id, nomor, nominal, vendor").in("status", ["terbuka", "dijadwalkan"]),
@@ -1709,15 +1729,18 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
     case "site_buat": {
       const d = data as D<"site_buat">;
       wajibPeran(ctx, ["pm", "direktur"], d.projectId);
+      const dariTautan = d.lat == null && d.tautanPeta ? (await cariTempat(d.tautanPeta)).find((t) => t.tepat) : null;
+      const titik = dariTautan ?? (d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng } : null);
+      if (!titik) throw new GalatApi(422, d.tautanPeta ? "Titik di tautan itu tidak terbaca. Minta tautan bagikan dari Google Maps." : "Pilih lokasinya dulu.", "data_tidak_valid");
       const { data: st, error } = await ctx.admin
         .from("sites")
         .insert({
           project_id: d.projectId,
           nama: d.nama,
-          lat: d.lat,
-          lng: d.lng,
+          lat: titik.lat,
+          lng: titik.lng,
           radius_m: d.radius,
-          zona_waktu: d.zona,
+          zona_waktu: d.zona ?? zonaDariTitik(titik),
           ...(d.jamMasuk ? { jam_masuk: d.jamMasuk } : {}),
           ...(d.jamPulang ? { jam_pulang: d.jamPulang } : {}),
         })

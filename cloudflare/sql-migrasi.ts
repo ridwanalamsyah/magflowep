@@ -587,5 +587,16 @@ export const MIGRASI: readonly { id: string; sql: readonly string[] }[] = [
       "UPDATE dana_operasional SET realisasi = 67000000 WHERE id = 'c0620000-2026-4000-8000-000000000366' AND realisasi = 45000000;",
       "UPDATE investors SET ketentuan = 'Modal disetor Rp1 miliar seluruhnya dari investor. Sisa biaya proyek ditutup dari perputaran pembayaran klien. Magflow mengerjakan proyek. Untung investor hingga 30% dari modal yang disetor, yaitu Rp300 juta atau 10% dari nilai proyek. Bila biaya proyek naik dari rencana, Magflow menanggungnya lebih dulu dari untungnya sendiri. Sisa untung proyek milik Magflow. Modal kembali setelah proyek selesai dan pembayaran klien diterima.' WHERE id = 'c0620000-2026-4000-8000-000000000003' AND persen_dari = 'modal' AND ketentuan LIKE '%Magflow menanggungnya lebih dulu%';"
     ]
+  },
+  {
+    "id": "0030_lokasi_baru",
+    "sql": [
+      "CREATE TABLE IF NOT EXISTS lokasi_baru (\n  id              TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),\n  employee_id     TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,\n  nama            TEXT NOT NULL,\n  klien           TEXT,\n  pekerjaan       TEXT NOT NULL,\n  lat             REAL NOT NULL,\n  lng             REAL NOT NULL,\n  status          TEXT NOT NULL DEFAULT 'menunggu' CHECK (status IN ('menunggu', 'disetujui', 'ditolak')),\n  site_id         TEXT REFERENCES sites(id) ON DELETE SET NULL,\n  catatan         TEXT,\n  diputuskan_oleh TEXT REFERENCES employees(id),\n  diputuskan_at   TEXT,\n  created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))\n);",
+      "CREATE INDEX IF NOT EXISTS idx_lokasi_baru_status ON lokasi_baru(status, created_at);",
+      "CREATE INDEX IF NOT EXISTS idx_lokasi_baru_orang ON lokasi_baru(employee_id, status);",
+      "CREATE TABLE IF NOT EXISTS lokasi_baru_absen (\n  id            TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),\n  lokasi_id     TEXT NOT NULL REFERENCES lokasi_baru(id) ON DELETE CASCADE,\n  employee_id   TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,\n  tanggal       TEXT NOT NULL,\n  jenis         TEXT NOT NULL CHECK (jenis IN ('masuk', 'pindah', 'pulang')),\n  waktu_server  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),\n  isi           TEXT NOT NULL,\n  attendance_id TEXT REFERENCES attendance(id) ON DELETE SET NULL\n);",
+      "CREATE INDEX IF NOT EXISTS idx_lokasi_baru_absen ON lokasi_baru_absen(employee_id, tanggal);",
+      "CREATE INDEX IF NOT EXISTS idx_lokasi_baru_absen_lokasi ON lokasi_baru_absen(lokasi_id);"
+    ]
   }
 ];

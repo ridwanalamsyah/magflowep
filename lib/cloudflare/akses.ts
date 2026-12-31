@@ -178,6 +178,13 @@ export function filterBacaTabel(tabel: string, aktor: KonteksAktor | null): Klau
       if (adaPeranGlobal(aktor, ["hr", "direktur"]) || adaPeran(aktor, ["hse", "pm"])) return null;
       return { sql: "employee_id = ?", params: [me] };
 
+    // Ditulis hanya lewat server; pengaju melihat miliknya, manajemen melihat semuanya.
+    case "lokasi_baru":
+    case "lokasi_baru_absen":
+      if (!internal) return { sql: "0 = 1", params: [] };
+      if (adaPeranGlobal(aktor, ["hr", "direktur"]) || adaPeran(aktor, ["pm"])) return null;
+      return { sql: "employee_id = ?", params: [me] };
+
     case "material_requests":
       if (!internal) return { sql: "0 = 1", params: [] };
       if (adaPeran(aktor, ["pm", "finance", "direktur", "site_lead", "hse"])) return null;
@@ -409,6 +416,8 @@ export function cekIzinTulis(
     case "vendor_nilai":
     case "klien_nilai":
     case "surat_karyawan":
+    case "lokasi_baru":
+    case "lokasi_baru_absen":
       return { boleh: false };
 
     case "employees":

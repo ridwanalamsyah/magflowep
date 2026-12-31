@@ -3,6 +3,7 @@ import type { KlienCloudflare } from "@/lib/cloudflare/client";
 import { BUTIR_PADAM, hitungLemburJam, namaInsiden, type AksiHp, type DataAksi } from "@/lib/kontrak/hp";
 import { nilaiUji, normalisasiKolom } from "@/lib/kontrak/uji";
 import { siteDiTitik } from "@/lib/penugasan";
+import { absenLokasiBaru, absenTunda } from "@/lib/server/lokasi-baru";
 import { tanggalLokal } from "@/lib/salat";
 import { buatPermintaan } from "@/lib/server/aksi-lanjutan";
 import { galatDb, GalatApi, jagaAkunDirektur, punyaPeran, type Konteks } from "@/lib/server/konteks";
@@ -12,7 +13,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 type Hasil = Record<string, unknown>;
 type Baris = Record<string, unknown>;
-const OFFSET: Record<string, string> = { "Asia/Jakarta": "+07:00", "Asia/Makassar": "+08:00", "Asia/Jayapura": "+09:00" };
+export const OFFSET: Record<string, string> = { "Asia/Jakarta": "+07:00", "Asia/Makassar": "+08:00", "Asia/Jayapura": "+09:00" };
 
 /* ----------------------------------------------------------------- bantu */
 
@@ -97,8 +98,17 @@ async function nomor(ctx: Konteks, awalan: string): Promise<string> {
 type Penangan<A extends AksiHp> = (ctx: Konteks, d: DataAksi<A>) => Promise<Hasil>;
 
 const absen: Penangan<"absen"> = async (ctx, d) => {
-  let site = await siteSaya(ctx, d.siteId);
   fotoMilik(ctx, [d.fotoPath]);
+  let siteId = d.siteId;
+  if (d.lokasiBaru || d.lokasiBaruId) {
+    const h = await absenLokasiBaru(ctx, d, siteDiTitik(await siteBertugas(ctx, tanggalLokal("Asia/Jakarta")), d.lat, d.lng)?.id ?? null);
+    if ("hasil" in h) return h.hasil;
+    // Lokasinya ternyata sudah disetujui atau sudah menjadi tempat tugasnya: absen biasa.
+    siteId = h.siteId;
+  }
+  if (!siteId) throw new GalatApi(422, "Pilih tempat kerjanya dulu.", "data_tidak_valid");
+  let site = await siteSaya(ctx, siteId);
+  if (d.jenis === "pindah") return { status: "disetujui", siteId: site.id, siteNama: site.nama };
   if (d.jenis === "masuk" && !d.apd.every((a) => a.ok)) {
     throw new GalatApi(422, "APD belum lengkap. Lengkapi dulu sebelum absen masuk.", "apd_kurang");
   }
@@ -113,10 +123,11 @@ const absen: Penangan<"absen"> = async (ctx, d) => {
     .gte("waktu_server", awal)
     .order("waktu_server");
   const masuk = (hariIni ?? []).find((a) => a.jenis === "masuk");
-  if ((hariIni ?? []).some((a) => a.jenis === d.jenis)) {
+  const tunda = await absenTunda(ctx, ctx.pegawai.id, hari);
+  if ([...(hariIni ?? []), ...tunda].some((a) => a.jenis === d.jenis)) {
     throw new GalatApi(409, `Absen ${d.jenis} hari ini sudah tercatat.`, "duplikat");
   }
-  if (d.jenis === "pulang" && !masuk) {
+  if (d.jenis === "pulang" && !masuk && !tunda.length) {
     throw new GalatApi(422, "Belum ada absen masuk hari ini.", "belum_masuk");
   }
 
@@ -124,6 +135,11 @@ const absen: Penangan<"absen"> = async (ctx, d) => {
   if (d.lat != null && d.lng != null && !siteDiTitik([site], d.lat, d.lng)) {
     const lain = siteDiTitik(await siteBertugas(ctx, hari), d.lat, d.lng);
     if (lain) site = lain;
+    // Hari ini bekerja di lokasi yang masih menunggu persetujuan: pulangnya ikut menunggu di sana.
+    else if (d.jenis === "pulang" && tunda.length) {
+      const h = await absenLokasiBaru(ctx, { ...d, lokasiBaruId: tunda.at(-1)!.lokasi_id }, null);
+      if ("hasil" in h) return h.hasil;
+    }
     // Pulang di luar semua area dicatat di tempat masuknya, supaya satu hari tetap satu site.
     else if (d.jenis === "pulang" && masuk && masuk.site_id !== site.id) {
       const { data: asal } = await ctx.admin.from("sites").select("id, nama, project_id, zona_waktu, lat, lng, radius_m").eq("id", masuk.site_id as string).maybeSingle();
