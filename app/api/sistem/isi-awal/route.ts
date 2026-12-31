@@ -27,19 +27,19 @@ export const POST = tangani(async (req: Request) => {
   const { data: emp } = await admin.from("employees").select("id, nama, email, jenis, aktif, user_roles(role, project_id)");
   const semua = (emp ?? []) as unknown as { id: string; nama: string; email: string | null; jenis: string; aktif: boolean; user_roles: { role: string; project_id: string | null }[] | null }[];
   const cari = (p: RegExp) => semua.filter((e) => e.jenis === "internal" && p.test(`${e.nama} ${e.email ?? ""}`));
-  const azhari = cari(/azhari/i);
   const imad = cari(/imad+ud+in/i);
+  // Akun direktur satu-satunya adalah akun pemilik.
   const direktur = semua.filter((e) => e.aktif && (e.user_roles ?? []).some((r) => r.role === "direktur" && r.project_id === null));
   const { count: kosong } = await admin.from("audit_log").select("id", { count: "exact", head: true }).eq("aksi", "KOSONGKAN_DATA");
-  const pelaku = direktur.find((e) => azhari.includes(e)) ?? direktur[0];
-  const siap = azhari.length >= 1 && imad.length === 1 && Boolean(pelaku);
+  const pelaku = direktur[0];
+  const siap = imad.length === 1 && direktur.length === 1;
   if (req.headers.get("x-periksa") === "ya" || !siap) {
     const ringkas = pelaku ? await muatRingkasKosongkan({ admin, pegawai: { id: pelaku.id } } as Konteks) : null;
-    return NextResponse.json({ ok: siap, azhari: azhari.length, imadudin: imad.length, direktur: direktur.length, akun: semua.length, pernahDikosongkan: kosong ?? 0, isi: ringkas?.isi });
+    return NextResponse.json({ ok: siap, imadudin: imad.length, direktur: direktur.length, akun: semua.length, pernahDikosongkan: kosong ?? 0, isi: ringkas?.isi });
   }
 
   const ctx = { admin, sb: admin, pegawai: { id: pelaku.id, nama: pelaku.nama, jenis: "internal" }, peran: [{ role: "direktur", project_id: null }], perangkatId: null } as unknown as Konteks;
-  const simpan = [...new Set([...azhari, ...imad, ...direktur].map((e) => e.id))];
+  const simpan = [...new Set([...imad, ...direktur].map((e) => e.id))];
   let hapus: { dihapus: number; cadangan: string } | null = null;
   // Bila pernah dikosongkan, isi yang ada sekarang bisa saja data asli; jangan dihapus lagi.
   if (!kosong) {
