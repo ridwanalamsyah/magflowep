@@ -2,7 +2,6 @@ package id.magflow.fieldops.ui.layar
 
 import id.magflow.fieldops.ui.komponen.IkonStatusPutih
 import id.magflow.fieldops.ui.komponen.DuaPilihan
-import id.magflow.fieldops.ui.komponen.GrupBaris
 import id.magflow.fieldops.ui.komponen.DaftarPilih
 import id.magflow.fieldops.ui.komponen.BarisSaklar
 import id.magflow.fieldops.ui.komponen.PilihanKotak
@@ -77,12 +76,10 @@ import id.magflow.fieldops.ui.lapisanKamera
 import id.magflow.fieldops.ui.LocalNav
 import id.magflow.fieldops.ui.LocalWadah
 import id.magflow.fieldops.ui.SuksesKiriman
-import id.magflow.fieldops.ui.TeksGalat
 import id.magflow.fieldops.ui.beranda
 import id.magflow.fieldops.ui.hasil
 import id.magflow.fieldops.ui.rememberPengambilFoto
 import id.magflow.fieldops.ui.rememberPengirim
-import id.magflow.fieldops.ui.komponen.BarisCentang
 import id.magflow.fieldops.ui.komponen.DeretFoto
 import id.magflow.fieldops.ui.komponen.Isian
 import id.magflow.fieldops.ui.komponen.JudulBagian
@@ -105,7 +102,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -157,63 +153,6 @@ fun LayarFitToWork() {
             }
         }
         if (jawab.values.any { !it }) Pesan("Ada jawaban Tidak. HSE dan site lead akan diberi tahu setelah dikirim.", Nada.WASPADA)
-    }
-}
-
-// ----------------------------------------------------------------------------- Toolbox meeting
-
-@Composable
-fun LayarTbm() {
-    val nav = LocalNav.current
-    val b = beranda() ?: return
-    val site = b.site ?: return PerluSite("Toolbox meeting")
-    val pengirim = rememberPengirim()
-    val kamera = rememberPengambilFoto()
-    var topik by remember { mutableStateOf("") }
-    var nomorIzin by remember { mutableStateOf("") }
-    var loto by remember { mutableStateOf(false) }
-    var bumi by remember { mutableStateOf(false) }
-    val peserta = remember { mutableStateListOf<String>() }
-    val foto = remember { mutableStateListOf<File>() }
-    val hadir = b.tim.filter { it.jamMasuk != null }
-
-    pengirim.idKlien?.let { id ->
-        SuksesKiriman(id, "Toolbox meeting tercatat", "$topik, ${peserta.size} peserta", onSelesai = nav::keBeranda)
-        return
-    }
-    if (!(b.profil.hse || b.profil.siteLead)) {
-        LayarGulir("Toolbox meeting", kembali = nav::kembali) { Pesan("Toolbox meeting dipimpin HSE atau site lead.", Nada.INFO) }
-        return
-    }
-    if (b.tbmHariIni != null) {
-        LayarGulir("Toolbox meeting", kembali = nav::kembali) { Pesan("Toolbox meeting hari ini sudah tercatat: ${b.tbmHariIni.topik}.", Nada.AMAN) }
-        return
-    }
-    if (lapisanKamera(kamera)) return
-    LayarGulir("Toolbox meeting", kembali = nav::kembali, subjudul = site.nama, bawah = {
-        TeksGalat(pengirim.galat)
-        TombolTahan("Tahan untuk simpan", aktif = topik.trim().length >= 5 && peserta.isNotEmpty() && foto.isNotEmpty(), onSelesai = {
-            pengirim.kirim("tbm", "Toolbox meeting ${site.nama}", buildJsonObject {
-                put("siteId", site.id); put("topik", topik.trim())
-                put("peserta", JsonArray(peserta.map { JsonPrimitive(it) }))
-                if (nomorIzin.isNotBlank()) put("nomorIzin", nomorIzin.trim())
-                put("lotoTerpasang", loto); put("pembumianTerpasang", bumi)
-            }, fotoTunggal = mapOf("fotoPath" to foto.first()), folder = "tbm")
-        })
-    }) {
-        Isian(topik, { topik = it }, "Topik bahasan", petunjuk = "Contoh: Bahaya induksi saat pengujian CT")
-        Isian(nomorIzin, { nomorIzin = it }, "Nomor izin kerja (opsional)")
-        GrupBaris {
-            BarisCentang("LOTO terpasang", loto, { loto = it })
-            BarisCentang("Pembumian sementara terpasang", bumi, { bumi = it })
-        }
-        JudulBagian("Peserta") { Text("${hadir.size} sudah absen", style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar) }
-        if (hadir.isEmpty()) Pesan("Belum ada anggota tim yang absen masuk hari ini.", Nada.WASPADA)
-        else GrupBaris {
-            BarisCentang("Semua (${hadir.size})", peserta.size == hadir.size, { c -> peserta.clear(); if (c) peserta.addAll(hadir.map { it.employeeId }) })
-            hadir.forEach { a -> BarisCentang(a.nama, a.employeeId in peserta, { c -> if (c) peserta.add(a.employeeId) else peserta.remove(a.employeeId) }) }
-        }
-        DeretFoto("Foto rapat", foto, 1, onTambah = { kamera.buka("Foto seluruh peserta rapat") { foto.add(it) } }, onHapus = { foto.remove(it); it.delete() })
     }
 }
 

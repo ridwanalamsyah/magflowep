@@ -50,13 +50,13 @@ const zOrang = z.object({
   noHp: z.string().trim().transform(rapikanHp).pipe(z.string().regex(/^\+\d{9,15}$/, "Nomor HP tidak valid")),
   jabatan: z.string().trim().max(120).optional(),
   statusKontrak: z.enum(["tetap", "pkwt", "harian", "eksternal"]).default("pkwt"),
-  peran: z.enum(["teknisi", "site_lead", "hse"]).default("teknisi"),
+  peran: z.enum(["teknisi", "site_lead", "hse", "pm"]).default("teknisi"),
   sandi: z.string().min(10, "Kata sandi minimal 10 karakter").max(72).regex(/[A-Za-z]/, "Kata sandi harus memuat huruf").regex(/\d/, "Kata sandi harus memuat angka").optional(),
 });
 
 export const SKEMA = {
   pengajuan_putuskan: z.object({
-    objek: z.enum(["requests", "attendance", "reimbursements", "devices"]),
+    objek: z.enum(["requests", "attendance", "reimbursements", "devices", "jadwal_ubah"]),
     id: uuid,
     keputusan: z.enum(["disetujui", "ditolak"]),
     catatan: z.string().trim().max(300).optional(),

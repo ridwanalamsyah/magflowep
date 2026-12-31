@@ -18,6 +18,11 @@ import { saranKlien, saranVendor } from "@/lib/server/klien-tersimpan";
 import { AksiTagihan } from "../../keuangan/aksi-tagihan";
 import { TombolUnduh } from "@/components/kantor/unduh";
 import { Biaya, Jadwal, Rapat } from "./lanjutan";
+import { tanggalLokal } from "@/lib/salat";
+import { UnggahUji } from "@/components/kantor/unggah-uji";
+import { BacaUlang, IsiTimesheet, UnggahTimesheet } from "@/components/kantor/unggah-timesheet";
+import { statusBaca } from "@/lib/server/timesheet-berkas";
+import { rapikanBaris, ringkasTimesheet } from "@/lib/timesheet";
 import { isianLokasi } from "./isian-lokasi";
 
 export const dynamic = "force-dynamic";
@@ -159,8 +164,8 @@ export default async function DetailProyek({ params, searchParams }: { params: P
       {tab === "rapat" && <Rapat ctx={ctx} id={id} kelola={kelola} bolehDok={bolehBast} />}
       {tab === "biaya" && (lihatUang ? <Biaya ctx={ctx} id={id} kelola={punyaPeran(ctx, ["pm", "finance", "direktur"], id)} /> : <TanpaAkses />)}
       {tab === "tim" && <Tim ctx={ctx} id={id} sites={sites} siteIds={tanpaSite} emp={(emp ?? []) as R[]} kelola={kelola} />}
-      {tab === "laporan" && <Laporan ctx={ctx} siteIds={tanpaSite} namaSite={namaSite} namaEmp={namaEmp} />}
-      {tab === "mutu" && <Mutu ctx={ctx} id={id} kelola={bolehBast} namaEmp={namaEmp} />}
+      {tab === "laporan" && <Laporan ctx={ctx} projectId={id} siteIds={tanpaSite} namaSite={namaSite} namaEmp={namaEmp} />}
+      {tab === "mutu" && <Mutu ctx={ctx} id={id} kelola={bolehBast} namaEmp={namaEmp} lokasi={sites.map((s) => ({ id: s.id as string, nama: s.nama as string }))} />}
       {tab === "keuangan" && (
         <Keuangan ctx={ctx} id={id} bast={(bast.data ?? []) as R[]} terminTerpakai={terminTerpakai} bolehBast={bolehBast} lihatUang={lihatUang} nilaiKontrak={Number(p.nilai_kontrak ?? 0)} />
       )}
@@ -396,7 +401,7 @@ async function Tim({ ctx, id, sites, siteIds, emp, kelola }: { ctx: Ctx; id: str
   );
 }
 
-async function Laporan({ ctx, siteIds, namaSite, namaEmp }: { ctx: Ctx; siteIds: string[]; namaSite: Map<string, string>; namaEmp: Map<string, string> }) {
+async function Laporan({ ctx, projectId, siteIds, namaSite, namaEmp }: { ctx: Ctx; projectId: string; siteIds: string[]; namaSite: Map<string, string>; namaEmp: Map<string, string> }) {
   const { data } = await terbukaDanTerbaru(() => ctx.sb
     .from("daily_reports")
     .select("id, employee_id, site_id, tanggal, progres_persen, uraian, status, alasan, foto_sebelum, foto_progres, foto_sesudah")
@@ -404,7 +409,7 @@ async function Laporan({ ctx, siteIds, namaSite, namaEmp }: { ctx: Ctx; siteIds:
     .order("tanggal", { ascending: false })
     .order("created_at", { ascending: false }), (q) => q.eq("status", "dikirim"), 60);
   const daftar = data;
-  const timesheet = <Timesheet ctx={ctx} siteIds={siteIds} namaSite={namaSite} namaEmp={namaEmp} />;
+  const timesheet = <Timesheet ctx={ctx} projectId={projectId} siteIds={siteIds} namaSite={namaSite} namaEmp={namaEmp} />;
   if (!daftar.length)
     return (
       <div className="space-y-5">
@@ -456,11 +461,12 @@ async function Laporan({ ctx, siteIds, namaSite, namaEmp }: { ctx: Ctx; siteIds:
   );
 }
 
-async function Mutu({ ctx, id, kelola, namaEmp }: { ctx: Ctx; id: string; kelola: boolean; namaEmp: Map<string, string> }) {
-  const [{ data: itp }, { data: temuan }, { data: uji }] = await Promise.all([
+async function Mutu({ ctx, id, kelola, namaEmp, lokasi }: { ctx: Ctx; id: string; kelola: boolean; lokasi: { id: string; nama: string }[]; namaEmp: Map<string, string> }) {
+  const [{ data: itp }, { data: temuan }, { data: uji }, { data: template }] = await Promise.all([
     ctx.sb.from("itp_items").select("id, butir, standar, titik, kriteria, status, saksi_jadwal").eq("project_id", id).order("saksi_jadwal"),
     ctx.sb.from("quality_findings").select("id, nomor, kategori, judul, lokasi_bay, penanggung_jawab, batas_waktu, status").eq("project_id", id).order("status").order("batas_waktu"),
-    ctx.sb.from("test_records").select("id, kode_verif, judul, alat_ukur, lulus, teknisi_id, saksi_klien, tanggal, ditinjau_at").eq("project_id", id).order("tanggal", { ascending: false }),
+    ctx.sb.from("test_records").select("id, kode_verif, judul, alat_ukur, lulus, teknisi_id, saksi_klien, tanggal, ditinjau_at, halaman").eq("project_id", id).order("tanggal", { ascending: false }),
+    ctx.sb.from("test_templates").select("id, nama").eq("status", "aktif").order("nama"),
   ]);
   return (
     <div className="space-y-5">
@@ -560,11 +566,11 @@ async function Mutu({ ctx, id, kelola, namaEmp }: { ctx: Ctx; id: string; kelola
           </Tabel>
         )}
       </Bagian>
-      <Bagian judul="Laporan uji" keterangan="Diisi teknisi dari aplikasi. Klien melihat laporan di portal setelah Anda bagikan.">
+      <Bagian judul="Laporan uji" keterangan="Lembar asli yang sudah ditandatangani, dari aplikasi atau panel. Klien melihatnya di portal setelah Anda bagikan." aksi={lokasi.length > 0 && punyaPeran(ctx, ["pm", "site_lead", "direktur"], id) ? <UnggahUji lokasi={lokasi} template={(template ?? []) as { id: string; nama: string }[]} hariIni={tanggalLokal("Asia/Jakarta")} /> : undefined}>
         {(uji ?? []).length === 0 ? (
           <Kosong>Belum ada laporan uji.</Kosong>
         ) : (
-          <Tabel kepala={["Laporan", "Alat ukur", "Teknisi", "Hasil", ""]}>
+          <Tabel kepala={["Laporan", "Alat ukur", "Dikirim oleh", "Hasil", ""]}>
             {(uji ?? []).map((u) => (
               <tr key={u.id as string}>
                 <Sel>
@@ -579,15 +585,17 @@ async function Mutu({ ctx, id, kelola, namaEmp }: { ctx: Ctx; id: string; kelola
                   {u.saksi_klien ? <Sub>Saksi: {u.saksi_klien as string}</Sub> : null}
                 </Sel>
                 <Sel>
-                  <Lencana nada={u.lulus ? "baik" : "bahaya"}>{u.lulus ? "Lulus" : "Tidak lulus"}</Lencana>
+                  <Lencana nada={u.lulus ? "baik" : "bahaya"}>{u.lulus ? "Lulus" : "Perlu tindak lanjut"}</Lencana>
                   <Sub>{u.ditinjau_at ? "Sudah dibagikan ke klien" : "Belum terlihat klien"}</Sub>
                 </Sel>
                 <Sel kanan>
                   <span className="inline-flex flex-wrap items-center gap-2">
+                    {((u.halaman as string[] | null) ?? []).length > 0 && <a href={`/api/pdf/sertifikat/${encodeURIComponent(u.kode_verif as string)}`} className="tombol tombol-kedua !min-h-9 !px-3.5 text-label">Unduh</a>}
                     <Link prefetch={false} href={`/verifikasi/${encodeURIComponent(u.kode_verif as string)}`} className="tombol tombol-kedua !min-h-9 !px-3.5 text-label">
                       Buka
                     </Link>
                     {kelola && !u.ditinjau_at && <TombolAksi aksi="uji_tinjau" payload={{ id: u.id }} label="Bagikan ke klien" tahan />}
+                    {bolehKelola(ctx, "laporan_uji", id) && <Kelola jenis="laporan_uji" id={u.id as string} />}
                   </span>
                 </Sel>
               </tr>
@@ -788,46 +796,80 @@ async function Keuangan({
   );
 }
 
-/** Timesheet bertanda tangan pengawas klien, diisi site lead dari aplikasi. */
-async function Timesheet({ ctx, siteIds, namaSite, namaEmp }: { ctx: Ctx; siteIds: string[]; namaSite: Map<string, string>; namaEmp: Map<string, string> }) {
-  const { data } = await ctx.sb
-    .from("timesheets")
-    .select("id, site_id, tanggal, uraian, jam_mulai, jam_selesai, jumlah_personel, pengawas_nama, ttd_url, dibuat_oleh, created_at")
-    .in("site_id", siteIds)
-    .order("tanggal", { ascending: false })
-    .limit(60); // batas-ok: riwayat timesheet terbaru
-  const daftar = data ?? [];
+/** Timesheet dari klien: cukup berkasnya, isinya dibaca otomatis. Yang lama (bertanda tangan di aplikasi) tetap terbaca di bawahnya. */
+async function Timesheet({ ctx, projectId, siteIds, namaSite, namaEmp }: { ctx: Ctx; projectId: string; siteIds: string[]; namaSite: Map<string, string>; namaEmp: Map<string, string> }) {
+  const [{ data: baru }, { data: lama }] = await Promise.all([
+    // batas-ok: riwayat timesheet terbaru
+    ctx.sb.from("timesheet_berkas").select("id, site_id, berkas, status, baris, pengawas, diperiksa_oleh, dibuat_oleh, created_at").in("site_id", siteIds).order("created_at", { ascending: false }).limit(60),
+    // batas-ok: riwayat timesheet terbaru
+    ctx.sb.from("timesheets").select("id, site_id, tanggal, uraian, jam_mulai, jam_selesai, jumlah_personel, pengawas_nama, ttd_url").in("site_id", siteIds).order("tanggal", { ascending: false }).limit(60),
+  ]);
+  const daftar = baru ?? [];
+  const boleh = punyaPeran(ctx, ["pm", "site_lead", "direktur"], projectId);
+  const angka = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 1 });
   return (
-    <Bagian judul="Timesheet" keterangan="Jam kerja tim yang ditandatangani pengawas klien di aplikasi." rapat={daftar.length > 0}>
-      {daftar.length === 0 ? (
+    <Bagian
+      judul="Timesheet"
+      keterangan="Foto atau PDF dari klien mana pun. Nama, tanggal, dan jamnya dibaca otomatis."
+      rapat={daftar.length > 0 || (lama ?? []).length > 0}
+      aksi={boleh ? <UnggahTimesheet lokasi={siteIds.map((x) => ({ id: x, nama: namaSite.get(x) ?? "Lokasi" }))} /> : undefined}
+    >
+      {!daftar.length && !(lama ?? []).length ? (
         <Kosong>Belum ada timesheet.</Kosong>
       ) : (
         <div className="px-5">
-          <Tabel kepala={["Tanggal", "Pekerjaan", "Personel", "Pengawas", ""]} kanan={[2]}>
-            {daftar.map((t) => (
+          <Tabel kepala={["Diterima", "Isi", "Status", ""]} ringkas={2}>
+            {daftar.map((t) => {
+              const baris = rapikanBaris(t.baris);
+              const status = statusBaca(t as { status: unknown; created_at: unknown });
+              const berkas = t.berkas as string[];
+              const tgl = baris.map((b) => b.tanggal).filter(Boolean).sort();
+              return (
+                <tr key={t.id as string}>
+                  <Sel>
+                    {formatTanggalPendek(t.created_at as string)}
+                    <Sub>{namaSite.get(t.site_id as string)} · {namaEmp.get(t.dibuat_oleh as string) ?? "Kantor"}</Sub>
+                  </Sel>
+                  <Sel>
+                    {baris.length ? ringkasTimesheet(baris).map((r) => <p key={r.nama}>{r.nama || "Tanpa nama"}: {r.hari} hari, {angka(r.jam)} jam</p>) : status === "membaca" ? "Sedang dibaca" : "Isinya belum terbaca, berkasnya aman"}
+                    {tgl.length > 0 && <Sub>{formatTanggalPendek(tgl[0])}{tgl.at(-1) !== tgl[0] ? ` sampai ${formatTanggalPendek(tgl.at(-1)!)}` : ""}{t.pengawas ? ` · ${t.pengawas as string}` : ""}</Sub>}
+                    <Sub>
+                      <span className="flex flex-wrap gap-x-3">
+                        {berkas.map((b, i) => (
+                          <a key={b} href={`/api/kantor/berkas?path=${encodeURIComponent(b)}`} target="_blank" rel="noreferrer" className="text-aksen hover:underline">{berkas.length > 1 ? `Halaman ${i + 1}` : "Lihat berkas"}</a>
+                        ))}
+                      </span>
+                    </Sub>
+                  </Sel>
+                  <Sel>
+                    <Lencana nada={status === "terbaca" ? "baik" : status === "membaca" ? "netral" : "peringatan"}>{status === "membaca" ? "Sedang dibaca" : status === "belum_terbaca" ? "Perlu diisi" : t.diperiksa_oleh ? "Sudah dicek" : "Terbaca"}</Lencana>
+                  </Sel>
+                  <Sel kanan>
+                    {boleh && (
+                      <span className="inline-flex flex-wrap justify-end gap-2">
+                        {status === "belum_terbaca" && <BacaUlang id={t.id as string} />}
+                        {status !== "membaca" && <IsiTimesheet id={t.id as string} berkas={berkas} baris={baris} pengawas={(t.pengawas as string | null) ?? null} terbaca={baris.length > 0} />}
+                        <Kelola jenis="timesheet_berkas" id={t.id as string} label="Hapus" />
+                      </span>
+                    )}
+                  </Sel>
+                </tr>
+              );
+            })}
+            {(lama ?? []).map((t) => (
               <tr key={t.id as string}>
                 <Sel>
                   {formatTanggalPendek(t.tanggal as string)}
-                  <Sub>
-                    {String(t.jam_mulai).slice(0, 5)}–{String(t.jam_selesai).slice(0, 5)}
-                  </Sub>
+                  <Sub>{namaSite.get(t.site_id as string)}</Sub>
                 </Sel>
                 <Sel>
                   {t.uraian as string}
-                  <Sub>
-                    {namaSite.get(t.site_id as string)} · {namaEmp.get(t.dibuat_oleh as string)}
-                  </Sub>
+                  <Sub>{t.jumlah_personel as number} orang, {String(t.jam_mulai).slice(0, 5)}–{String(t.jam_selesai).slice(0, 5)} · {t.pengawas_nama as string}</Sub>
                 </Sel>
-                <Sel kanan>{t.jumlah_personel as number} orang</Sel>
                 <Sel>
-                  {t.pengawas_nama as string}
-                  <Sub>
-                    <a href={`/api/kantor/berkas?path=${encodeURIComponent(t.ttd_url as string)}`} target="_blank" rel="noreferrer" className="text-aksen hover:underline">
-                      Lihat tanda tangan
-                    </a>
-                  </Sub>
+                  <a href={`/api/kantor/berkas?path=${encodeURIComponent(t.ttd_url as string)}`} target="_blank" rel="noreferrer" className="text-aksen hover:underline">Lihat tanda tangan</a>
                 </Sel>
-                <Sel kanan>{Date.now() - Date.parse(t.created_at as string) < 86_400_000 && bolehKelola(ctx, "timesheet") && <Kelola jenis="timesheet" id={t.id as string} label="Hapus" />}</Sel>
+                <Sel kanan>{null}</Sel>
               </tr>
             ))}
           </Tabel>

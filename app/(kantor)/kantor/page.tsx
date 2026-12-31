@@ -36,6 +36,8 @@ function Tindakan({ grup, butir }: { grup: GrupAntrean["id"]; butir: ButirAntrea
       return putuskan("requests");
     case "absen":
       return putuskan("attendance");
+    case "jadwal":
+      return putuskan("jadwal_ubah");
     case "lokasi":
       return (
         <>
@@ -107,6 +109,7 @@ const IKON_GRUP: Record<GrupAntrean["id"], NamaIkon> = {
   pengajuan: "pengajuan",
   absen: "absen",
   lokasi: "proyek",
+  jadwal: "absen",
   reimburse: "reimburse",
   laporan: "laporan",
   perangkat: "perangkat",
@@ -121,7 +124,7 @@ const IKON_GRUP: Record<GrupAntrean["id"], NamaIkon> = {
   investor: "uang",
 };
 /** Hanya pengajuan rutin yang boleh disetujui sekaligus. PO, opname, penawaran, dan ganti HP tetap satu per satu. */
-const OBJEK_BERSAMA: Partial<Record<GrupAntrean["id"], string>> = { pengajuan: "requests", absen: "attendance", reimburse: "reimbursements" };
+const OBJEK_BERSAMA: Partial<Record<GrupAntrean["id"], string>> = { pengajuan: "requests", jadwal: "jadwal_ubah", absen: "attendance", reimburse: "reimbursements" };
 function bisaBersama(antrean: GrupAntrean[]): BisaBersama[] {
   return antrean.flatMap((g) => {
     const objek = OBJEK_BERSAMA[g.id];
@@ -142,6 +145,7 @@ const KELOMPOK: Record<GrupAntrean["id"], KelompokPutusan> = {
   pengajuan: "orang",
   absen: "orang",
   lokasi: "orang",
+  jadwal: "orang",
   perangkat: "orang",
   reimburse: "uang",
   po: "uang",

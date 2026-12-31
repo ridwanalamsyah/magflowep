@@ -47,8 +47,8 @@ async function cariRekamUjiNyata(kode: string): Promise<DataVerifikasi | null> {
     judul: data.judul as string,
     site: siteNama ?? "PT. Magflow Elektrindo Persada",
     tanggal: tanggalTeks,
-    alat: rapikanTanggal((data.alat_ukur as string | null) ?? "–"),
-    saksi: (data.saksi_klien as string | null) ?? "–",
+    alat: rapikanTanggal((data.alat_ukur as string | null) ?? ""),
+    saksi: (data.saksi_klien as string | null) ?? "",
     lulus: Boolean(data.lulus),
   };
 }
@@ -93,7 +93,6 @@ export default async function HalamanVerifikasiPublik({
             <span className="rounded-[6px] bg-[#E8F5EC] px-3 py-1 text-[12px] font-semibold text-baik">
               Dokumen asli terverifikasi
             </span>
-            <span className="text-label font-semibold text-teks">{dok.kode}</span>
           </div>
 
           <h1 className="text-[20px] leading-7 font-semibold text-teks">{dok.judul}</h1>
@@ -111,14 +110,12 @@ export default async function HalamanVerifikasiPublik({
               <dt className="shrink-0 text-samar">Lokasi</dt>
               <dd className="text-right text-teks">{dok.site}</dd>
             </div>
-            <div className="flex justify-between gap-3 px-3.5 py-2.5">
-              <dt className="shrink-0 text-samar">Alat uji</dt>
-              <dd className="text-right text-teks">{dok.alat}</dd>
-            </div>
-            <div className="flex justify-between gap-3 px-3.5 py-2.5">
-              <dt className="shrink-0 text-samar">Saksi</dt>
-              <dd className="text-right text-teks">{dok.saksi}</dd>
-            </div>
+            {[["Alat uji", dok.alat], ["Saksi", dok.saksi]].map(([nama, isi]) => isi && (
+              <div key={nama} className="flex justify-between gap-3 px-3.5 py-2.5">
+                <dt className="shrink-0 text-samar">{nama}</dt>
+                <dd className="text-right text-teks">{isi}</dd>
+              </div>
+            ))}
             <div className="flex justify-between gap-3 px-3.5 py-2.5">
               <dt className="shrink-0 text-samar">Hasil</dt>
               <dd className={`font-semibold ${dok.lulus ? "text-baik" : "text-bahaya"}`}>

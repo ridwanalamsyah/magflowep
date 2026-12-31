@@ -47,8 +47,8 @@ class Repo(private val context: Context, private val sesi: Sesi, private val api
     }
 
     /** Ambil ulang beranda. Gagal jaringan tidak menghapus data lama. */
-    suspend fun segarkan(): Boolean = kunciMuat.withLock {
-        _status.value = _status.value.copy(memuat = true, galat = null)
+    suspend fun segarkan(diam: Boolean = false): Boolean = kunciMuat.withLock {
+        if (!diam) _status.value = _status.value.copy(memuat = true, galat = null)
         return try {
             val teks = api.berandaMentah()
             val mentah = JsonApi.decodeFromString(Beranda.serializer(), teks)

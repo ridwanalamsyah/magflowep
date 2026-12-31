@@ -1,5 +1,6 @@
 package id.magflow.fieldops.ui.layar
 
+import id.magflow.fieldops.util.Notifikasi as InfoNotif
 import id.magflow.fieldops.ui.komponen.AngkaUtama
 import id.magflow.fieldops.ui.komponen.BarisSaklar
 import id.magflow.fieldops.ui.komponen.IkonStatusPutih
@@ -215,9 +216,9 @@ fun LayarReimburse() {
     }
 }
 
-// ----------------------------------------------------------------------------- Pengajuan izin/cuti/lembur/SPPD
+// ----------------------------------------------------------------------------- Pengajuan izin/cuti/lembur
 
-private val JENIS_PENGAJUAN = listOf("izin" to "Izin", "cuti" to "Cuti", "lembur" to "Lembur", "sppd" to "SPPD")
+private val JENIS_PENGAJUAN = listOf("izin" to "Izin", "cuti" to "Cuti", "lembur" to "Lembur")
 
 @Composable
 fun LayarPengajuan() {
@@ -234,7 +235,7 @@ fun LayarPengajuan() {
     val dibatalkan = remember { mutableStateMapOf<String, Boolean>() }
 
     pengirim.idKlien?.let { id ->
-        SuksesKiriman(id, "Pengajuan terkirim", "${JENIS_PENGAJUAN.first { it.first == jenis }.second} ${Waktu.tanggal(mulai)} menunggu persetujuan atasan.", onSelesai = nav::kembali)
+        SuksesKiriman(id, "Pengajuan terkirim", "${JENIS_PENGAJUAN.first { it.first == jenis }.second} ${Waktu.tanggal(mulai)} ${if ("site_lead" in b.profil.peran) "langsung disetujui. HR sudah diberi tahu." else "menunggu persetujuan atasan."}", onSelesai = nav::kembali)
         return
     }
     if (baru) {
@@ -266,7 +267,7 @@ fun LayarPengajuan() {
             Kartu {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${JENIS_PENGAJUAN.firstOrNull { it.first == p.jenis }?.second ?: p.jenis}${p.jam?.let { " $it jam" } ?: ""}",
+                        "${JENIS_PENGAJUAN.firstOrNull { it.first == p.jenis }?.second ?: "Perjalanan dinas"}${p.jam?.let { " $it jam" } ?: ""}",
                         style = MaterialTheme.typography.titleMedium, color = Warna.Navy, modifier = Modifier.weight(1f),
                     )
                     LencanaStatus(if (batal) "dibatalkan" else p.status)
@@ -368,7 +369,7 @@ fun LayarJadwal() {
     val senin = hariIni.minusDays((hariIni.dayOfWeek.value - 1).toLong())
     var dipilih by rememberSaveable { mutableStateOf(hariIni.toString()) }
     fun pada(tgl: String) = b.jadwal.filter { it.mulai.take(10) <= tgl && (it.selesai?.take(10) ?: "9999") >= tgl }
-    Layar("Jadwal", kembali = nav::kembali, subjudul = "Minggu ini") {
+    Layar("Jadwal", kembali = nav::kembali, subjudul = "Minggu ini", bawah = { TombolUtama("Ubah jadwal", onClick = { nav.buka("ubah_jadwal") }) }) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").forEachIndexed { i, h ->
@@ -388,6 +389,8 @@ fun LayarJadwal() {
         }
         val tugas = pada(dipilih)
         if (tugas.isEmpty()) item { Kosong("Tidak ada penugasan", "Penugasan diatur PM dari Panel Kantor.") }
+        val berubah = b.ubahJadwal.filter { it.status == "disetujui" && it.jenis != "pindah" && it.mulai <= dipilih && it.selesai >= dipilih }
+        if (berubah.isNotEmpty()) item { Pesan(berubah.joinToString("\n") { it.ringkasan }, Nada.INFO, "Ada perubahan jadwal") }
         items(tugas) { j ->
             Kartu {
                 Text(j.siteNama, style = MaterialTheme.typography.titleMedium, color = Warna.Teks)
@@ -418,6 +421,13 @@ fun LayarNotifikasi() {
     var saring by rememberSaveable { mutableStateOf("semua") }
     val belum = b.notifikasi.count { !it.dibaca && dibaca[it.id] != true }
     val kelompok = listOf("semua" to "Semua", "persetujuan" to "Persetujuan", "k3" to "K3", "tugas" to "Tugas")
+    val ctx = LocalContext.current
+    var izin by remember { mutableStateOf(true) }
+    var latar by remember { mutableStateOf(true) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        izin = InfoNotif.diizinkan(ctx); latar = InfoNotif.bebasBaterai(ctx)
+        onPauseOrDispose { }
+    }
     fun cocok(k: String) = when (saring) { "semua" -> true; "tugas" -> k !in setOf("persetujuan", "k3"); else -> k == saring }
     Layar("Notifikasi", kembali = nav::kembali, aksi = {
         if (belum > 0) TextButton(onClick = {
@@ -425,6 +435,18 @@ fun LayarNotifikasi() {
             cakupan.launch { w.repo.antre("notif_baca", "Tandai notifikasi dibaca", buildJsonObject { put("semua", true) }) }
         }) { Text("Tandai dibaca", color = Warna.Biru) }
     }) {
+        if (!izin || !latar) item {
+            Kartu {
+                Text(if (!izin) "Notifikasi HP masih mati" else "Notifikasi bisa terlambat", style = MaterialTheme.typography.titleSmall, color = Warna.Teks)
+                Text(
+                    if (!izin) "Kabar persetujuan tidak akan muncul di layar HP sebelum diizinkan." else "Penghemat baterai menahan kabar baru saat layar mati.",
+                    style = MaterialTheme.typography.bodySmall, color = Warna.TeksRedup, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+                )
+                TombolKedua(if (!izin) "Nyalakan notifikasi" else "Izinkan berjalan di latar", onClick = {
+                    if (!izin) InfoNotif.bukaPengaturan(ctx) else InfoNotif.mintaBebasBaterai(ctx)
+                })
+            }
+        }
         item { DaftarPilih(kelompok, saring, { saring = it }) }
         val tampil = b.notifikasi.filter { cocok(it.kategori) }
         if (tampil.isEmpty()) item { Kosong("Belum ada notifikasi", "Persetujuan, tugas, dan peringatan K3 muncul di sini.", Icons.Outlined.Notifications) }
@@ -436,8 +458,8 @@ fun LayarNotifikasi() {
                     cakupan.launch { w.repo.antre("notif_baca", "Baca notifikasi", buildJsonObject { put("id", n.id) }) }
                 }
                 when (n.kategori) {
-                    "persetujuan" -> nav.buka("persetujuan")
-                    "laporan" -> nav.buka(if (b.profil.siteLead) "periksa" else "laporan")
+                    "persetujuan" -> if (b.menyala("persetujuan")) nav.buka("persetujuan")
+                    "laporan" -> nav.buka(if (b.profil.siteLead && b.menyala("periksa")) "periksa" else "laporan")
                     "k3" -> if (!n.judul.contains("SOS", true)) nav.buka("insiden")
                 }
             }) {
@@ -697,9 +719,9 @@ fun LayarAkun(mulaiKeluar: Boolean = false) {
             }
         }
         GrupMenu {
-            BarisMenu(Icons.Outlined.Badge, "Kartu karyawan", null, { nav.buka("kartu") }); Pemisah()
-            BarisMenu(Icons.Outlined.Payments, "Slip gaji", null, { nav.buka("slip") }); Pemisah()
-            BarisMenu(Icons.Outlined.CalendarMonth, "Jadwal", null, { nav.buka("jadwal") }); Pemisah()
+            if (b.menyala("kartu")) { BarisMenu(Icons.Outlined.Badge, "Kartu karyawan", null, { nav.buka("kartu") }); Pemisah() }
+            if (b.menyala("slip")) { BarisMenu(Icons.Outlined.Payments, "Slip gaji", null, { nav.buka("slip") }); Pemisah() }
+            if (b.menyala("jadwal")) { BarisMenu(Icons.Outlined.CalendarMonth, "Jadwal", null, { nav.buka("jadwal") }); Pemisah() }
             BarisMenu(Icons.Outlined.Inventory2, "Antrean kiriman", null, { nav.buka("antrean") }); Pemisah()
             BarisMenu(Icons.Outlined.BeachAccess, "Sisa cuti") { Text("${b.profil.sisaCuti} hari", style = MaterialTheme.typography.bodyLarge, color = Warna.TeksRedup) }
         }

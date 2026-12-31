@@ -12,7 +12,7 @@ export const FITUR_APLIKASI = [
     ["periksa", "Periksa laporan tim", "Site lead menerima atau mengembalikan laporan di HP. Bila mati, laporan diperiksa di panel"],
     ["absen_tim", "Absen tim", "Site lead mengabsenkan timnya"],
     ["persetujuan", "Persetujuan", "Atasan memutuskan pengajuan di HP. Bila mati, diputuskan di panel"],
-    ["timesheet", "Timesheet", "Tanda tangan pengawas klien"],
+    ["timesheet", "Timesheet", "Foto atau PDF timesheet klien"],
   ] },
   { kelompok: "Keselamatan", isi: [
     ["fit", "Siap kerja", "Cek kondisi badan sebelum bekerja"],
@@ -27,7 +27,7 @@ export const FITUR_APLIKASI = [
     ["dana", "Dana lokasi", "Pengajuan dana operasional"],
   ] },
   { kelompok: "Pengujian dan serah terima", isi: [
-    ["uji", "Form uji", "Hasil uji"],
+    ["uji", "Laporan uji", "Pindai lembar hasil uji yang sudah ditandatangani"],
     ["alat", "Alat uji", "Pinjam dan kembalikan"],
     ["survei", "Survei PLTS", "Atap dan beban listrik"],
     ["bast", "BAST", "Tanda tangan di lokasi"],

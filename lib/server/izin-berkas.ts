@@ -15,6 +15,7 @@ const FOLDER: Record<string, { peran: Peran[]; global?: boolean }> = {
   tbm: { peran: KANTOR },
   bast: { peran: KANTOR },
   timesheet: { peran: KANTOR },
+  uji: { peran: KANTOR },
   alat: { peran: KANTOR },
   survei: { peran: KANTOR },
   inspeksi: { peran: KANTOR },

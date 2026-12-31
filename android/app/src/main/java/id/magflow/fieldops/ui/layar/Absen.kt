@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -116,7 +117,7 @@ fun LayarAbsen(tempatBaru: Boolean = false) {
     val b = beranda() ?: return
     val zona = b.site?.zonaWaktu ?: b.lokasiBaru.firstOrNull { it.hariIni }?.zonaWaktu
     // Dikunci saat dikirim: data hari ini langsung berubah setelahnya, padahal layar suksesnya masih terbuka.
-    var terkirim by remember { mutableStateOf<String?>(null) }
+    var terkirim by rememberSaveable { mutableStateOf<String?>(null) }
     val jenis = terkirim ?: when {
         b.absenHariIni.masuk == null -> "masuk"
         b.absenHariIni.pulang == null -> if (tempatBaru) "pindah" else "pulang"
@@ -137,7 +138,7 @@ fun LayarAbsen(tempatBaru: Boolean = false) {
             else -> "Lokasi diambil sekali saat absen untuk memastikan Anda berada di area ${b.site.nama}."
         },
         onBatal = nav::kembali,
-    ) { AlurAbsen(b.site, b.siteTugas, b.lokasiBaru, jenis, b.fitToWorkHariIni, tempatBaru) { terkirim = jenis } }
+    ) { AlurAbsen(b.site, b.siteTugas, b.lokasiBaru, jenis, b.fitToWorkHariIni || !b.menyala("fit"), tempatBaru) { terkirim = jenis } }
 }
 
 @Composable
@@ -162,6 +163,9 @@ private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<L
     var mencari by remember { mutableStateOf(false) }
     var alasanLuar by remember { mutableStateOf("") }
     val apd = remember { mutableStateListOf<String>() }
+    // Site lead dan project manager yang sedang di luar area (rapat, survei) tidak ditanya APD.
+    var tanpaApd by remember { mutableStateOf(false) }
+    val langkahWajah = if (tanpaApd) "Lihat lurus ke kamera" else "Langkah 2 dari 2"
     var percobaan by remember { mutableIntStateOf(0) }
     var skor by remember { mutableFloatStateOf(0f) }
     var cocok by remember { mutableStateOf(false) }
@@ -171,6 +175,9 @@ private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<L
     val dariSite = siteTerpilih?.let { st -> titik?.let { Lokasi.jarakM(it.lat, it.lng, st.lat, st.lng) } }
     val diSite = dariSite != null && dariSite <= siteTerpilih!!.radiusM
     val baru = !diSite && pilihan == Pilihan.BARU
+    val profil = beranda()?.profil
+    val bebas = profil?.bebasLokasi == true
+    val manajer = profil?.peran?.any { it == "pm" || it == "direktur" } == true
     // Tempat baru digambar di peta seperti site biasa, dengan pusat di titik orangnya.
     val site = siteTerpilih?.takeIf { !baru } ?: Site(
         id = "", nama = terlapor?.nama ?: namaBaru.trim().ifBlank { "Lokasi Anda" }, lat = terlapor?.lat ?: titik?.lat ?: 0.0, lng = terlapor?.lng ?: titik?.lng ?: 0.0,
@@ -201,7 +208,7 @@ private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<L
             }
             hasil?.let { h ->
                 h["jarakM"]?.jsonPrimitive?.content?.toDoubleOrNull()?.let { BarisHasil("Jarak dari titik pusat", jarakTeks(it)) }
-                h["status"]?.jsonPrimitive?.content?.let { if (it == "menunggu") BarisHasil("Status", if (baru) "Tercatat setelah disetujui manajemen" else "Menunggu persetujuan site lead") }
+                h["status"]?.jsonPrimitive?.content?.let { if (it == "menunggu") BarisHasil("Status", if (baru) "Tercatat setelah disetujui manajemen" else if (bebas) "Menunggu konfirmasi project manager" else "Menunggu persetujuan site lead") }
                 h["lemburJam"]?.jsonPrimitive?.content?.toDoubleOrNull()?.let { if (it > 0) BarisHasil("Lembur diajukan otomatis", "$it jam") }
             }
             if (!cocok) BarisHasil("Wajah", "Diteruskan ke HR untuk diperiksa")
@@ -250,13 +257,13 @@ private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<L
         val tuntas = remember { booleanArrayOf(false) }
         PindaiWajah(
             judul = "Kedipkan mata sekali",
-            petunjukAwal = "Langkah 2 dari 2",
-            onBatal = { pindai = false; if (percobaan == 0) tahap = Tahap.APD },
+            petunjukAwal = langkahWajah,
+            onBatal = { pindai = false; if (percobaan == 0) tahap = if (tanpaApd) Tahap.LOKASI else Tahap.APD },
         ) { f ->
             if (tuntas[0]) return@PindaiWajah "Memeriksa…"
             if (!kedip.selesai) {
                 kedip.umpan(f.face)
-                return@PindaiWajah if (kedip.selesai) "Lihat lurus ke kamera" else "Langkah 2 dari 2"
+                return@PindaiWajah if (kedip.selesai) "Lihat lurus ke kamera" else langkahWajah
             }
             if (!Wajah.lurus(f.face)) return@PindaiWajah "Lihat lurus ke kamera"
             terbaik[0] = maxOf(terbaik[0], Wajah.skor(f.vektor, terdaftar))
@@ -302,11 +309,11 @@ private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<L
                 put("akurasi", tt.akurasi.toDouble())
                 put("waktuHp", Waktu.isoMs(System.currentTimeMillis()))
                 put("offline", !adaJaringan(ctx))
-                put("apd", JsonArray(BUTIR_APD.map { a -> buildJsonObject { put("item", a); put("ok", a in apd) } }))
+                put("apd", JsonArray((if (tanpaApd) emptyList() else BUTIR_APD).map { a -> buildJsonObject { put("item", a); put("ok", a in apd) } }))
                 put("wajahCocok", cocok)
                 put("skorWajah", (skor * 1000).toInt() / 1000.0)
                 put("percobaanWajah", percobaan.coerceIn(1, 10))
-                if (luarArea) put("alasanLuarArea", alasanLuar.trim())
+                if (luarArea && alasanLuar.isNotBlank()) put("alasanLuarArea", alasanLuar.trim())
             },
         )
     }
@@ -319,7 +326,7 @@ private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<L
             return
         }
         Tahap.WAJAH -> {
-            LayarGulir("Cocokkan wajah", kembali = { tahap = Tahap.APD }, subjudul = "Langkah 2 dari 2", bawah = {
+            LayarGulir("Cocokkan wajah", kembali = { tahap = if (tanpaApd) Tahap.LOKASI else Tahap.APD }, subjudul = if (tanpaApd) null else langkahWajah, bawah = {
                 if (percobaan < Wajah.MAKS_PERCOBAAN) TombolUtama("Coba lagi", onClick = { pindai = true })
                 else TombolUtama("Kirim absen, diperiksa HR", onClick = { tahap = Tahap.KONFIRMASI })
             }) {
@@ -347,7 +354,7 @@ private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<L
     val siap = t != null && when {
         baru -> terlapor?.let { jenis != "pindah" || !it.hariIni } ?: (namaBaru.trim().length >= 3 && pekerjaanBaru.trim().length >= 3)
         jenis == "pindah" -> false
-        luarArea -> pilihan == Pilihan.SITE && alasanLuar.trim().length >= 5
+        luarArea -> (bebas || pilihan == Pilihan.SITE) && alasanLuar.trim().length >= 5
         else -> true
     }
     val kepadatan = LocalDensity.current
@@ -390,6 +397,11 @@ private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<L
                         terlapor, jenis, namaBaru, { namaBaru = it }, pekerjaanBaru, { pekerjaanBaru = it }, klienBaru, { klienBaru = it },
                         batal = if (siteAwal != null && !tempatBaru && terlapor == null) ({ pilihan = null }) else null,
                     )
+                    luarArea && bebas -> {
+                        Pesan("Anda ${jarakTeks(jarak)} dari ${site.nama}. ${if (manajer) "Tulis alasannya, absen langsung tercatat." else "Tulis alasannya, lalu project manager mengonfirmasi."}", Nada.INFO)
+                        Isian(alasanLuar, { alasanLuar = it }, "Alasan di luar area", petunjuk = "Contoh: rapat di kantor klien", baris = 2)
+                        TombolKedua("Ini tempat atau proyek baru", onClick = { pilihan = Pilihan.BARU })
+                    }
                     luarArea && pilihan == null -> {
                         Text("Anda ${jarakTeks(jarak)} dari ${site.nama}. Sedang bekerja di mana?", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = Warna.Teks)
                         PilihanKotak("Di tempat atau proyek baru", false, Modifier.fillMaxWidth()) { pilihan = Pilihan.BARU }
@@ -411,7 +423,10 @@ private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<L
                 }
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding()) {
-                TombolTahan(if (jenis == "pindah") "Tahan untuk lapor pindah" else "Tahan untuk absen $jenis", aktif = siap, onSelesai = { tahap = Tahap.APD })
+                TombolTahan(if (jenis == "pindah") "Tahan untuk lapor pindah" else "Tahan untuk absen $jenis", aktif = siap, onSelesai = {
+                    tanpaApd = luarArea && bebas
+                    if (tanpaApd) { tahap = Tahap.WAJAH; pindai = percobaan == 0 } else tahap = Tahap.APD
+                })
             }
         }
     }

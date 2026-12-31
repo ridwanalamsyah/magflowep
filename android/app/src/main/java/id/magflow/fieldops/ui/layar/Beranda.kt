@@ -59,7 +59,6 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PowerOff
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Science
@@ -360,7 +359,7 @@ private fun KartuKerja(b: Beranda, sekarang: Long, modifier: Modifier) {
         }
         if (tunda != null) Text("${tunda.nama} menunggu persetujuan manajemen.", style = MaterialTheme.typography.bodySmall, color = Warna.Waspada, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp))
         val pindah: @Composable () -> Unit = {
-            if (masuk != null && pulang == null) Text(
+            if (masuk != null && pulang == null && b.menyala("lokasi_baru")) Text(
                 "Pindah ke lokasi baru", style = MaterialTheme.typography.labelLarge, color = Warna.Biru,
                 modifier = Modifier.clickable(role = Role.Button) { nav.buka("lokasi_baru") }.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
             )
@@ -434,14 +433,19 @@ private fun StatusData(b: Beranda, gagalMuat: Boolean, terakhir: String, modifie
 
 @Composable
 private fun AksiCepat(b: Beranda, modifier: Modifier) {
-    val pimpin = b.profil.hse || b.profil.siteLead
     GridFitur(
+        // Empat pertama yang menyala; sisanya pengganti bila ada yang dimatikan dari panel.
         listOf(
             Fitur(Icons.AutoMirrored.Outlined.Assignment, "Laporan", "", "laporan"),
-            if (pimpin) Fitur(Icons.Outlined.RecordVoiceOver, "Toolbox", "", "tbm") else Fitur(Icons.Outlined.HealthAndSafety, "Siap kerja", "", "fit"),
+            Fitur(Icons.Outlined.HealthAndSafety, "Siap kerja", "", "fit"),
             Fitur(Icons.AutoMirrored.Outlined.ReceiptLong, "Reimburse", "", "reimburse"),
             Fitur(Icons.AutoMirrored.Outlined.EventNote, "Pengajuan", "", "pengajuan"),
-        ),
+            Fitur(Icons.Outlined.CalendarMonth, "Jadwal", "", "jadwal"),
+            Fitur(Icons.Outlined.Construction, "Temuan", "", "temuan"),
+            Fitur(Icons.Outlined.ReportProblem, "Insiden", "", "insiden"),
+            Fitur(Icons.Outlined.Fingerprint, "Absen", "", "absen"),
+            Fitur(Icons.Outlined.Inventory2, "Antrean", "", "antrean"),
+        ).filter { b.menyala(it.rute) }.take(4),
         modifier = modifier,
     )
 }
@@ -485,7 +489,7 @@ private fun TimDiSite(b: Beranda, modifier: Modifier) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             if (urut.size > 4) TautanBaris(if (semua) "Tampilkan lebih sedikit" else "Lihat semua (${urut.size})") { semua = !semua }
-            if (b.profil.siteLead) TautanBaris("Absenkan tim") { nav.buka("absen_tim") }
+            if (b.profil.siteLead && b.menyala("absen_tim")) TautanBaris("Absenkan tim") { nav.buka("absen_tim") }
         }
     }
 }
@@ -499,14 +503,12 @@ private fun TautanBaris(teks: String, onClick: () -> Unit) = Text(
 private data class Tugas(val judul: String, val keterangan: String, val selesai: Boolean, val rute: String?, val mendesak: Boolean = false)
 
 private fun ikonTugas(t: Tugas): ImageVector = when {
-    t.rute == null && t.judul.startsWith("Toolbox") -> Icons.Outlined.RecordVoiceOver
     t.rute == null -> Icons.Outlined.CheckCircle
     t.rute.startsWith("laporan") -> Icons.AutoMirrored.Outlined.Assignment
     t.rute == "persetujuan" -> Icons.Outlined.TaskAlt
     t.rute == "periksa" -> Icons.Outlined.FactCheck
     t.rute == "fit" -> Icons.Outlined.HealthAndSafety
     t.rute == "absen" -> Icons.Outlined.Fingerprint
-    t.rute == "tbm" -> Icons.Outlined.RecordVoiceOver
     t.rute == "izin_kerja" -> Icons.Outlined.Lock
     t.rute == "padam" -> Icons.Outlined.PowerOff
     t.rute == "alat" -> Icons.Outlined.Handyman
@@ -517,15 +519,13 @@ private fun ikonTugas(t: Tugas): ImageVector = when {
 
 private fun daftarTugas(b: Beranda): List<Tugas> {
     val site = b.site
-    val pimpin = b.profil.hse || b.profil.siteLead
     return buildList {
         b.laporanDikembalikan.firstOrNull()?.let { add(Tugas("Perbaiki laporan ${Waktu.tanggal(it.tanggal)}", it.alasan ?: "Dikembalikan site lead", false, "laporan/${it.id}", true)) }
         if (b.persetujuan.isNotEmpty()) add(Tugas("Persetujuan", "${b.persetujuan.size} menunggu keputusan Anda", false, "persetujuan", true))
         if (b.laporanTim.isNotEmpty()) add(Tugas("Periksa laporan tim", "${b.laporanTim.size} perlu dicek", false, "periksa"))
         if (site != null) {
-            add(Tugas("Fit to work", if (b.fitToWorkHariIni) "Sudah diisi" else "Isi sebelum mulai bekerja", b.fitToWorkHariIni, if (b.fitToWorkHariIni) null else "fit"))
+            if (b.menyala("fit")) add(Tugas("Fit to work", if (b.fitToWorkHariIni) "Sudah diisi" else "Isi sebelum mulai bekerja", b.fitToWorkHariIni, if (b.fitToWorkHariIni) null else "fit"))
             add(Tugas("Absen masuk", if (b.absenHariIni.masuk != null) "Tercatat ${Waktu.jam(b.absenHariIni.masuk, site.zonaWaktu)}" else "Jam masuk ${site.jamMasuk.replace(':', '.')}", b.absenHariIni.masuk != null, if (b.absenHariIni.masuk == null) "absen" else null))
-            add(Tugas("Toolbox meeting", b.tbmHariIni?.topik ?: if (pimpin) "Pimpin rapat pagi tim" else "Ikuti rapat pagi bersama HSE", b.tbmHariIni != null, if (b.tbmHariIni == null && pimpin) "tbm" else null))
             val lap = b.laporanHariIni
             add(
                 Tugas(
@@ -542,7 +542,7 @@ private fun daftarTugas(b: Beranda): List<Tugas> {
         b.alat.filter { it.dipegangSaya }.forEach { add(Tugas("Kembalikan ${it.nama}", if (it.kalibrasiLewat) "Kalibrasi lewat, kembalikan hari ini" else "Atas nama Anda, ${it.kode}", false, "alat", it.kalibrasiLewat)) }
         b.temuan.filter { it.status != "selesai" }.take(3).forEach { add(Tugas("${it.nomor} ${it.judul}", "Batas ${Waktu.tanggal(it.batasWaktu)}, ${it.penanggungJawab}", false, "temuan")) }
         b.slip.firstOrNull()?.bulan?.let { add(Tugas("Slip gaji ${Waktu.bulan(it)} terbit", "Ketuk untuk melihat", false, "slip")) }
-    }
+    }.filter { b.menyala(it.rute) }
 }
 
 /** Tugas hari ini yang belum selesai; empat teratas tampil, sisanya dibuka dengan "Lihat semua". */
@@ -718,7 +718,6 @@ fun LayarLainnya() {
     val b = beranda() ?: return
     val lead = b.profil.siteLead
     val peran = b.profil.peran
-    val pimpin = lead || b.profil.hse
     val bisaBast = lead || "pm" in peran || "direktur" in peran
     val atasan = lead || listOf("pm", "direktur", "hr", "finance").any { it in peran }
     val belumDibaca = b.notifikasi.count { !it.dibaca }
@@ -727,7 +726,7 @@ fun LayarLainnya() {
             add(Fitur(Icons.Outlined.Fingerprint, "Absen", "Masuk, pulang, riwayat", "absen"))
             add(Fitur(Icons.Outlined.AddLocationAlt, "Lokasi baru", "Proyek belum ada di daftar", "lokasi_baru"))
             add(Fitur(Icons.AutoMirrored.Outlined.Assignment, "Laporan", "Progres dan foto", "laporan"))
-            add(Fitur(Icons.AutoMirrored.Outlined.EventNote, "Pengajuan", "Izin, cuti, lembur, SPPD", "pengajuan"))
+            add(Fitur(Icons.AutoMirrored.Outlined.EventNote, "Pengajuan", "Izin, cuti, lembur", "pengajuan"))
             add(Fitur(Icons.Outlined.CalendarMonth, "Jadwal", "Penugasan dan jam kerja", "jadwal"))
             add(Fitur(Icons.Outlined.Construction, "Temuan", "Punch list dan hambatan", "temuan"))
             add(Fitur(Icons.Outlined.ShoppingCart, "Minta barang", "Material dan alat untuk site", "permintaan"))
@@ -737,7 +736,6 @@ fun LayarLainnya() {
         },
         "Keselamatan" to buildList {
             add(Fitur(Icons.Outlined.HealthAndSafety, "Siap kerja", if (b.fitToWorkHariIni) "Fit to work sudah diisi" else "Fit to work hari ini", "fit", !b.fitToWorkHariIni && b.site != null))
-            if (pimpin) add(Fitur(Icons.Outlined.RecordVoiceOver, "Toolbox", "TBM dan peserta", "tbm"))
             add(Fitur(Icons.Outlined.Lock, "Izin kerja", "Pasang dan cabut gembok", "izin_kerja"))
             add(Fitur(Icons.Outlined.Checklist, "Inspeksi", "Inspeksi, tamu, limbah B3", "inspeksi"))
             add(Fitur(Icons.Outlined.ReportProblem, "Insiden", "Kecelakaan, nyaris celaka", "insiden"))
@@ -751,7 +749,7 @@ fun LayarLainnya() {
             if (b.bisaAjukanDana) add(Fitur(Icons.Outlined.RequestQuote, "Dana site", b.danaSite.count { it.status == "menunggu" }.let { if (it > 0) "$it menunggu persetujuan" else "Ajukan dana untuk site" }, "dana"))
         },
         "Pengujian dan serah terima" to buildList {
-            add(Fitur(Icons.Outlined.Science, "Form uji", "Hasil uji ber-QR", "uji"))
+            add(Fitur(Icons.Outlined.Science, "Laporan uji", "Pindai lembar yang sudah ditandatangani", "uji"))
             add(Fitur(Icons.Outlined.QrCodeScanner, "Alat uji", "Pinjam dan kembalikan", "alat"))
             add(Fitur(Icons.Outlined.SolarPower, "Survei PLTS", "Atap dan beban listrik", "survei"))
             if (bisaBast) add(Fitur(Icons.Outlined.Handshake, "BAST", "Tanda tangan di lokasi", "bast"))
@@ -760,13 +758,13 @@ fun LayarLainnya() {
             if (atasan) add(Fitur(Icons.Outlined.TaskAlt, "Persetujuan", if (b.persetujuan.isEmpty()) "Tidak ada yang menunggu" else "${b.persetujuan.size} menunggu", "persetujuan", b.persetujuan.isNotEmpty()))
             if (lead) add(Fitur(Icons.AutoMirrored.Outlined.FactCheck, "Periksa laporan", "${b.laporanTim.size} perlu dicek", "periksa", b.laporanTim.isNotEmpty()))
             if (lead) add(Fitur(Icons.Outlined.Groups, "Absen tim", "Saat sinyal lemah", "absen_tim"))
-            if (atasan) add(Fitur(Icons.Outlined.Schedule, "Timesheet", "Tanda tangan pengawas", "timesheet"))
+            add(Fitur(Icons.Outlined.Schedule, "Timesheet", "Foto atau PDF, dibaca otomatis", "timesheet"))
         },
         "Akun" to listOf(
             Fitur(Icons.Outlined.AccountCircle, "Akun", "Kartu identitas, PIN, HP", "akun"),
             Fitur(Icons.AutoMirrored.Outlined.HelpOutline, "Bantuan", "Pengumuman dan panduan", "bantuan"),
         ),
-    )
+    ).map { (judul, isi) -> judul to isi.filter { b.menyala(it.rute) } }.filter { it.second.isNotEmpty() }
     var cari by rememberSaveable { mutableStateOf("") }
     LayarTab("Semua fitur") {
         KolomCari(cari, { cari = it }, Modifier.muncul(0))
@@ -812,9 +810,8 @@ private fun KolomCari(nilai: String, ubah: (String) -> Unit, modifier: Modifier 
 fun LayarTabK3() {
     val nav = LocalNav.current
     val b = beranda() ?: return
-    val pimpin = b.profil.siteLead || b.profil.hse
     LayarTab("Keselamatan", b.site?.nama) {
-        if (b.site != null) Column(Modifier.muncul(0), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (b.site != null && b.menyala("fit")) Column(Modifier.muncul(0), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val siap = b.fitToWorkHariIni
             val dasar = if (siap) Warna.AmanMuda else Warna.WaspadaMuda
             val depan = if (siap) Warna.Aman else Warna.Waspada
@@ -830,13 +827,12 @@ fun LayarTabK3() {
         DaftarFitur(
             buildList {
                 if (b.fitToWorkHariIni || b.site == null) add(Fitur(Icons.Outlined.HealthAndSafety, "Fit to work", "Kesiapan sebelum bekerja", "fit"))
-                if (pimpin) add(Fitur(Icons.Outlined.RecordVoiceOver, "Toolbox meeting", b.tbmHariIni?.let { "Hari ini: ${it.topik}" } ?: "Belum tercatat hari ini", "tbm"))
                 add(Fitur(Icons.Outlined.Lock, "Izin kerja dan LOTO", if (b.izinKerjaAktif.isEmpty()) "Tidak ada gembok terpasang" else "${b.izinKerjaAktif.size} gembok terpasang", "izin_kerja", b.izinKerjaAktif.isNotEmpty()))
                 add(Fitur(Icons.Outlined.Checklist, "Inspeksi", "K3, tamu, limbah B3", "inspeksi"))
                 add(Fitur(Icons.Outlined.ReportProblem, "Lapor insiden", "Kecelakaan dan nyaris celaka", "insiden"))
                 add(Fitur(Icons.Outlined.PowerOff, "Jendela padam", if (b.padam.isEmpty()) "Cek dua orang sebelum energize" else "${b.padam.size} aktif, cek sebelum energize", "padam", b.padam.isNotEmpty()))
                 add(Fitur(Icons.Outlined.Bolt, "Darurat SOS", "Tahan 2 detik untuk minta bantuan", "sos"))
-            },
+            }.filter { b.menyala(it.rute) },
             urutanAwal = 1,
         )
     }
@@ -862,7 +858,7 @@ fun LayarTabLaporan() {
                 lap?.status == "dikembalikan" -> TombolUtama("Perbaiki laporan", onClick = { nav.buka("laporan/${lap.id}") })
             }
         }
-        if (b.profil.siteLead && b.laporanTim.isNotEmpty()) DaftarFitur(listOf(Fitur(Icons.AutoMirrored.Outlined.FactCheck, "Periksa laporan tim", "${b.laporanTim.size} perlu dicek", "periksa", true)), urutanAwal = 1)
+        if (b.profil.siteLead && b.menyala("periksa") && b.laporanTim.isNotEmpty()) DaftarFitur(listOf(Fitur(Icons.AutoMirrored.Outlined.FactCheck, "Periksa laporan tim", "${b.laporanTim.size} perlu dicek", "periksa", true)), urutanAwal = 1)
         JudulBagian("Riwayat")
         if (b.laporanSaya.isEmpty()) Text("Belum ada laporan. Laporan yang dikirim akan tampil di sini.", style = MaterialTheme.typography.bodyMedium, color = Warna.TeksRedup)
         Column(Modifier.muncul(2)) {
@@ -876,8 +872,8 @@ fun LayarTabLaporan() {
             listOf(
                 Fitur(Icons.Outlined.Construction, "Temuan", "Punch list dan hambatan", "temuan"),
                 Fitur(Icons.Outlined.ShoppingCart, "Minta barang", "Material dan alat untuk site", "permintaan"),
-                Fitur(Icons.Outlined.Science, "Form uji", "Hasil uji ber-QR", "uji"),
-                Fitur(Icons.Outlined.Schedule, "Timesheet", "Tanda tangan pengawas", "timesheet"),
+                Fitur(Icons.Outlined.Science, "Laporan uji", "Pindai lembar yang sudah ditandatangani", "uji"),
+                Fitur(Icons.Outlined.Schedule, "Timesheet", "Foto atau PDF, dibaca otomatis", "timesheet"),
                 Fitur(Icons.Outlined.SolarPower, "Survei PLTS", "Atap dan beban listrik", "survei"),
             ),
             urutanAwal = 3,

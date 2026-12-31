@@ -8,7 +8,7 @@ export function TombolCetakSertifikat({ kode }: { kode?: string }) {
           href={`/api/pdf/sertifikat/${encodeURIComponent(kode)}`}
           className="tombol tombol-utama w-full text-label"
         >
-          Unduh PDF Sertifikat Resmi (QR)
+          Unduh PDF
         </a>
       )}
       <button

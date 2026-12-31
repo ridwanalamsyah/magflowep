@@ -2,6 +2,7 @@ import { cache } from "react";
 import { namaInsiden } from "@/lib/kontrak/hp";
 import type { Konteks } from "@/lib/server/konteks";
 import { proyekSaya, punya, punyaGlobal } from "@/lib/server/kantor";
+import { kalimatJadwal } from "@/lib/server/jadwal-ubah";
 import { muatLokasiMenunggu } from "@/lib/server/lokasi-baru";
 import { tautanPeta } from "@/lib/tempat";
 
@@ -24,6 +25,7 @@ export interface GrupAntrean {
     | "pengajuan"
     | "absen"
     | "lokasi"
+    | "jadwal"
     | "reimburse"
     | "laporan"
     | "perangkat"
@@ -96,7 +98,7 @@ export const muatAntrean = cache(async (ctx: Konteks): Promise<GrupAntrean[]> =>
   const hse = punya(ctx, ["hse"]);
 
   const kosong = Promise.resolve({ data: [] as Record<string, unknown>[] });
-  const [rq, at, rb, dr, dv, po, op, qt, sos, ins, tk, bs, uj, inv, lok, emp, st] = await Promise.all([
+  const [rq, at, rb, dr, dv, po, op, qt, sos, ins, tk, bs, uj, inv, lok, jad, emp, st] = await Promise.all([
     hrDir || pm ? sb.from("requests").select("id, employee_id, jenis, mulai, selesai, jam, alasan, created_at").eq("status", "menunggu").order("created_at") : kosong,
     hrDir || pm
       ? sb.from("attendance").select("id, employee_id, site_id, jenis, waktu_server, jarak_m, alasan_luar_area, skor_wajah, wajah_cocok").eq("status", "menunggu").order("waktu_server")
@@ -120,6 +122,7 @@ export const muatAntrean = cache(async (ctx: Konteks): Promise<GrupAntrean[]> =>
     pm || dir ? sb.from("test_records").select("id, kode_verif, judul, lulus, project_id, tanggal").is("ditinjau_at", null).not("project_id", "is", null).order("tanggal") : kosong,
     antreanInvestor(ctx),
     hrDir || pm ? muatLokasiMenunggu(ctx) : [],
+    hrDir || pm ? sb.from("jadwal_ubah").select("id, employee_id, site_id, jenis, mulai, selesai, site_tujuan_id, jam_masuk, jam_pulang, alasan, created_at").eq("status", "menunggu").order("created_at") : kosong,
     ctx.admin.from("employees").select("id, nama"),
     ctx.admin.from("sites").select("id, nama"),
   ]);
@@ -163,6 +166,16 @@ export const muatAntrean = cache(async (ctx: Konteks): Promise<GrupAntrean[]> =>
         ]
           .filter(Boolean)
           .join(" · "),
+        waktu: tgl(r.created_at as string),
+      })),
+    },
+    {
+      id: "jadwal",
+      judul: "Perubahan jadwal",
+      butir: D<R>(jad).filter(bukanSaya).map((r) => ({
+        id: r.id as string,
+        judul: `${n(r.employee_id)} · ${kalimatJadwal(r, r.site_tujuan_id ? s(r.site_tujuan_id) : undefined)}`,
+        rincian: [r.site_id ? `Sekarang di ${s(r.site_id)}` : null, r.alasan].filter(Boolean).join(" · "),
         waktu: tgl(r.created_at as string),
       })),
     },

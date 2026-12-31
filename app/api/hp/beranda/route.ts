@@ -1,3 +1,7 @@
+import { jarakSingkat, siteManajer } from "@/lib/server/aksi-hp";
+import { PENGATUR_JADWAL, kalimatJadwal } from "@/lib/server/jadwal-ubah";
+import { statusBaca } from "@/lib/server/timesheet-berkas";
+import { rapikanBaris, ringkasTimesheet } from "@/lib/timesheet";
 import { NextResponse } from "next/server";
 import { ambilCuaca } from "@/lib/cuaca";
 import { formatRupiah } from "@/lib/format";
@@ -26,19 +30,25 @@ export const GET = tangani(async (req: Request) => {
   const saya = pegawai.id;
 
   // Penugasan aktif → site hari ini
-  const [{ data: tugas }, { data: absenTerakhir }] = await Promise.all([
+  const seminggu = tanggalLokal("Asia/Jakarta", new Date(Date.now() - 7 * 86_400_000));
+  const [{ data: tugas }, { data: absenTerakhir }, { data: ubah }] = await Promise.all([
     sb
       .from("assignments")
       .select("site_id, shift, tanggal_mulai, tanggal_selesai, sites(id, nama, lat, lng, radius_m, zona_waktu, jam_masuk, jam_pulang, project_id, projects(id, kode, nama, klien))")
       .eq("employee_id", saya)
       .order("tanggal_mulai", { ascending: false }),
     sb.from("attendance").select("site_id, waktu_server").eq("employee_id", saya).gte("waktu_server", new Date(Date.now() - 86_400_000).toISOString()).order("waktu_server", { ascending: false }).limit(4),
+    sb.from("jadwal_ubah").select("id, site_id, jenis, mulai, selesai, site_tujuan_id, jam_masuk, jam_pulang, alasan, status, diajukan_oleh").eq("employee_id", saya).gte("selesai", seminggu).order("mulai"),
   ]);
 
   const hariIniJkt = tanggalLokal("Asia/Jakarta");
-  const tugasAktif = (tugas ?? []).filter(
+  const tugasSendiri = ((tugas ?? []) as Baris[]).filter(
     (t) => String(t.tanggal_mulai) <= hariIniJkt && (!t.tanggal_selesai || String(t.tanggal_selesai) >= hariIniJkt),
   );
+  const tugasAktif: Baris[] = [
+    ...tugasSendiri,
+    ...(await siteManajer(ctx)).filter((x) => !tugasSendiri.some((t) => t.site_id === x.id)).map((x) => ({ site_id: x.id, shift: "pagi", tanggal_mulai: hariIniJkt, tanggal_selesai: null, sites: x })),
+  ];
   // Setelah absen, beranda mengikuti tempat absen hari ini. Sebelum absen, penugasan yang paling baru mulai.
   const zonaTugas = (t: Baris) => ((t.sites as Baris | null)?.zona_waktu as string) ?? "Asia/Jakarta";
   const tempatAbsen = (absenTerakhir ?? [])
@@ -51,8 +61,11 @@ export const GET = tangani(async (req: Request) => {
   const awalHari = new Date(`${hariIni}T00:00:00${zona === "Asia/Jayapura" ? "+09:00" : zona === "Asia/Makassar" ? "+08:00" : "+07:00"}`);
   const awalBulan = new Date(`${hariIni.slice(0, 8)}01T00:00:00+07:00`);
 
+  // Jam kerja lain yang sudah disetujui untuk hari ini menggantikan jam biasa lokasi itu.
+  const jamLain = (id: unknown) => ((ubah ?? []) as Baris[]).find((u) => u.jenis === "jam" && u.status === "disetujui" && String(u.mulai) <= hariIni && String(u.selesai) >= hariIni && (!u.site_id || u.site_id === id));
   const bentukSite = (t: Baris) => {
     const x = t.sites as Baris;
+    const lain = jamLain(x.id);
     const p = (x.projects ?? null) as Baris | null;
     return {
       id: x.id as string,
@@ -65,8 +78,8 @@ export const GET = tangani(async (req: Request) => {
       lng: Number(x.lng),
       radiusM: Number(x.radius_m),
       zonaWaktu: zonaTugas(t),
-      jamMasuk: String(x.jam_masuk ?? "07:30").slice(0, 5),
-      jamPulang: String(x.jam_pulang ?? "16:30").slice(0, 5),
+      jamMasuk: String(lain?.jam_masuk ?? x.jam_masuk ?? "07:30").slice(0, 5),
+      jamPulang: String(lain?.jam_pulang ?? x.jam_pulang ?? "16:30").slice(0, 5),
       shift: String(t.shift ?? "pagi"),
     };
   };
@@ -105,6 +118,8 @@ export const GET = tangani(async (req: Request) => {
     pengumuman,
     minta,
     profilPt,
+    lokasiAktif,
+    timesheet,
   ] = await Promise.all([
     site ? ambilCuaca(site.lat, site.lng) : Promise.resolve(null),
     sb.from("attendance").select("id, jenis, waktu_server, status, dalam_area").eq("employee_id", saya).gte("waktu_server", awalHari.toISOString()).order("waktu_server"),
@@ -134,6 +149,9 @@ export const GET = tangani(async (req: Request) => {
     sb.from("announcements").select("id, judul, isi, penting, project_id, sampai, created_at").order("created_at", { ascending: false }).limit(20),
     sb.from("material_requests").select("id, nomor, dibutuhkan, barang, status, alasan, created_at").eq("diminta_oleh", saya).order("created_at", { ascending: false }).limit(20),
     admin.from("profil_perusahaan").select("fitur_mati").maybeSingle(),
+    // Nama saja, supaya orang lapangan bisa memilih tujuan pindah.
+    admin.from("sites").select("id, nama, project_id, projects(status)").order("nama"),
+    sb.from("timesheet_berkas").select("id, site_id, berkas, status, baris, created_at").eq("dibuat_oleh", saya).order("created_at", { ascending: false }).limit(10),
   ]);
   const kasbonSisa = new Map<string, number>();
   await Promise.all(
@@ -180,14 +198,18 @@ export const GET = tangani(async (req: Request) => {
 
   // Persetujuan yang menunggu saya (site lead / PM / HR / direktur)
   const persetujuan: Baris[] = [];
+  const namaLokasi = new Map(((lokasiAktif.data ?? []) as Baris[]).map((l) => [l.id as string, l.nama as string]));
+  // Bisa bertugas di beberapa lokasi; cukup memimpin salah satunya.
+  const mengatur = punyaPeran(ctx, PENGATUR_JADWAL, null) || siteTugas.some((x) => punyaPeran(ctx, PENGATUR_JADWAL, x.projectId));
   let laporanTim: Baris[] = [];
-  if (lead || punyaPeran(ctx, ["hr", "direktur", "finance"])) {
+  if (lead || mengatur || punyaPeran(ctx, ["hr", "direktur", "finance"])) {
     const timIds = [...namaTim.keys()].filter((id) => id !== saya);
-    const [rq, att, rb, lap] = await Promise.all([
+    const [rq, att, rb, lap, jad] = await Promise.all([
       sb.from("requests").select("id, employee_id, jenis, mulai, selesai, jam, alasan, created_at, employees(nama)").eq("status", "menunggu").neq("employee_id", saya).order("created_at").limit(200),
-      site ? sb.from("attendance").select("id, employee_id, jenis, waktu_server, jarak_m, alasan_luar_area, employees(nama)").eq("site_id", siteId).eq("status", "menunggu").order("waktu_server").limit(200) : Promise.resolve({ data: [] }),
+      mengatur ? sb.from("attendance").select("id, employee_id, site_id, jenis, waktu_server, jarak_m, alasan_luar_area, employees(nama)").eq("status", "menunggu").neq("employee_id", saya).order("waktu_server").limit(200) : Promise.resolve({ data: [] }),
       sb.from("reimbursements").select("id, employee_id, kategori, tanggal, nominal, keterangan, struk_url, employees(nama)").eq("status", "menunggu").neq("employee_id", saya).order("created_at").limit(200),
       site && lead ? sb.from("daily_reports").select("id, employee_id, tanggal, progres_persen, uraian, foto_sebelum, foto_progres, foto_sesudah, employees(nama)").eq("site_id", siteId).eq("status", "dikirim").in("employee_id", timIds.length ? timIds : [saya]).order("tanggal", { ascending: false }).limit(200) : Promise.resolve({ data: [] }),
+      mengatur ? sb.from("jadwal_ubah").select("*, employees(nama)").eq("status", "menunggu").neq("employee_id", saya).order("created_at").limit(200) : Promise.resolve({ data: [] }),
     ]);
     const nm = (r: Baris) => ((r.employees as Baris | null)?.nama as string) ?? "Karyawan";
     for (const r of (rq.data ?? []) as Baris[]) {
@@ -197,10 +219,21 @@ export const GET = tangani(async (req: Request) => {
         detail: r.alasan ?? "", mulai: r.mulai, selesai: r.selesai, waktu: r.created_at,
       });
     }
+    for (const r of (jad.data ?? []) as Baris[]) {
+      persetujuan.push({
+        objek: "jadwal_ubah", id: r.id, jenis: "jadwal", pemohon: nm(r),
+        ringkasan: kalimatJadwal(r, namaLokasi.get(r.site_tujuan_id as string)), detail: r.alasan, mulai: r.mulai, selesai: r.selesai, waktu: r.created_at,
+      });
+    }
+    const { data: pemimpin } = att.data?.length ? await admin.from("user_roles").select("employee_id, project_id").eq("role", "site_lead") : { data: [] };
+    const proyekSite = new Map(((lokasiAktif.data ?? []) as Baris[]).map((l) => [l.id as string, l.project_id as string]));
     for (const r of (att.data ?? []) as Baris[]) {
+      // Absen site lead hanya muncul di project manager, HR, dan direktur.
+      const proyek = proyekSite.get(r.site_id as string);
+      if (!punyaPeran(ctx, ["pm", "hr", "direktur"], proyek) && (!punyaPeran(ctx, ["site_lead"], proyek) || (pemimpin ?? []).some((x) => x.employee_id === r.employee_id && x.project_id === proyek))) continue;
       persetujuan.push({
         objek: "attendance", id: r.id, jenis: "absen_luar_area", pemohon: nm(r),
-        ringkasan: `Absen ${r.jenis} di luar area (${Math.round(Number(r.jarak_m ?? 0))} m)`,
+        ringkasan: `Absen ${r.jenis} di luar area ${namaLokasi.get(r.site_id as string) ?? ""} (${jarakSingkat(Number(r.jarak_m ?? 0))})`,
         detail: r.alasan_luar_area ?? "", mulai: r.waktu_server, selesai: null, waktu: r.waktu_server,
       });
     }
@@ -253,6 +286,7 @@ export const GET = tangani(async (req: Request) => {
       pdpDisetujui: Boolean(pegawai.persetujuan_pdp_at),
       peran: [...new Set(ctx.peran.map((p) => p.role))],
       siteLead: lead,
+      bebasLokasi: siteTugas.some((x) => punyaPeran(ctx, ["site_lead", "pm", "direktur"], x.projectId)),
       hse,
       wajahTerdaftar: ((wajah.data ?? []) as Baris[]).map((w) => w.sudut as string),
       wajah: ((wajah.data ?? []) as Baris[]).map((w) => ({ sudut: w.sudut as string, embedding: (w.embedding as number[]) ?? [] })),
@@ -284,6 +318,16 @@ export const GET = tangani(async (req: Request) => {
     })),
     laporanTim,
     persetujuan,
+    mengaturJadwal: mengatur,
+    lokasiLain: ((lokasiAktif.data ?? []) as Baris[]).filter((l) => (l.projects as Baris | null)?.status !== "selesai").map((l) => ({ id: l.id, nama: l.nama })),
+    ubahJadwal: ((ubah ?? []) as Baris[]).filter((u) => u.status !== "dibatalkan").map((u) => ({
+      id: u.id, jenis: u.jenis, mulai: u.mulai, selesai: u.selesai, status: u.status, alasan: u.alasan, ringkasan: kalimatJadwal(u, namaLokasi.get(u.site_tujuan_id as string)),
+      bisaBatal: u.status === "menunggu" && u.diajukan_oleh === saya,
+    })),
+    timesheetSaya: ((timesheet.data ?? []) as Baris[]).map((t) => {
+      const r = ringkasTimesheet(rapikanBaris(t.baris));
+      return { id: t.id, siteNama: namaLokasi.get(t.site_id as string) ?? "Lokasi", dikirim: t.created_at, halaman: (t.berkas as string[]).length, status: statusBaca(t as never), orang: r.length, hari: r.reduce((n, x) => n + x.hari, 0), jam: r.reduce((n, x) => n + x.jam, 0) };
+    }),
     pengajuanSaya: reqSaya.data ?? [],
     reimburseSaya: rbSaya.data ?? [],
     notifikasi: notif.data ?? [],

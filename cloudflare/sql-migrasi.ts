@@ -604,5 +604,17 @@ export const MIGRASI: readonly { id: string; sql: readonly string[] }[] = [
     "sql": [
       "ALTER TABLE profil_perusahaan ADD COLUMN fitur_mati TEXT NOT NULL DEFAULT '[\"periksa\"]' CHECK (json_valid(fitur_mati));"
     ]
+  },
+  {
+    "id": "0032_timesheet_jadwal",
+    "sql": [
+      "CREATE TABLE IF NOT EXISTS timesheet_berkas (\n  id          TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),\n  site_id     TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE,\n  berkas      TEXT NOT NULL CHECK (json_valid(berkas)),\n  teks        TEXT,\n  status      TEXT NOT NULL DEFAULT 'membaca' CHECK (status IN ('membaca', 'terbaca', 'belum_terbaca')),\n  percobaan   INTEGER NOT NULL DEFAULT 0,\n  baris       TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(baris)),\n  pengawas    TEXT,\n  diperiksa_oleh TEXT REFERENCES employees(id),\n  dibuat_oleh TEXT NOT NULL REFERENCES employees(id),\n  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))\n);",
+      "CREATE INDEX IF NOT EXISTS idx_timesheet_berkas_site ON timesheet_berkas(site_id, created_at);",
+      "CREATE TABLE IF NOT EXISTS jadwal_ubah (\n  id             TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),\n  employee_id    TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,\n  site_id        TEXT REFERENCES sites(id) ON DELETE SET NULL,\n  jenis          TEXT NOT NULL CHECK (jenis IN ('pindah', 'jam', 'libur')),\n  mulai          TEXT NOT NULL,\n  selesai        TEXT NOT NULL CHECK (selesai >= mulai),\n  site_tujuan_id TEXT REFERENCES sites(id) ON DELETE CASCADE,\n  jam_masuk      TEXT,\n  jam_pulang     TEXT,\n  alasan         TEXT NOT NULL,\n  status         TEXT NOT NULL DEFAULT 'menunggu' CHECK (status IN ('menunggu', 'disetujui', 'ditolak', 'dibatalkan')),\n  assignment_id  TEXT REFERENCES assignments(id) ON DELETE SET NULL,\n  diajukan_oleh  TEXT NOT NULL REFERENCES employees(id),\n  penyetuju_id   TEXT REFERENCES employees(id),\n  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))\n);",
+      "CREATE INDEX IF NOT EXISTS idx_jadwal_ubah_orang ON jadwal_ubah(employee_id, status, selesai);",
+      "CREATE INDEX IF NOT EXISTS idx_jadwal_ubah_status ON jadwal_ubah(status, created_at);",
+      "ALTER TABLE test_records ADD COLUMN halaman TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(halaman));",
+      "ALTER TABLE test_records ADD COLUMN catatan TEXT;"
+    ]
   }
 ];

@@ -1,6 +1,8 @@
 import { Kelola } from "@/components/kantor/kelola";
 import { bolehKelola } from "@/lib/server/kelola-data";
 import Link from "next/link";
+import { UbahJadwal } from "@/components/kantor/form-jadwal";
+import { kalimatJadwal } from "@/lib/server/jadwal-ubah";
 import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
 import { Bagian, Kepala, Kosong, Lencana, Saring, Sel, Sub, Tabel } from "@/components/kantor/ui";
 import { TombolUnduh } from "@/components/kantor/unduh";
@@ -357,6 +359,7 @@ export async function Pengajuan({ ctx }: { ctx: Ctx }) {
         <Bagian judul={`Menunggu keputusan (${tunggu.length})`} rapat={tunggu.length > 0}>
           {tunggu.length ? tabel(tunggu) : <Kosong>Tidak ada yang menunggu.</Kosong>}
         </Bagian>
+        <PerubahanJadwal ctx={ctx} nama={new Map((emp ?? []).map((e) => [e.id as string, e.nama as string]))} hariIni={hariIni} />
         {punyaGlobal(ctx, ["hr", "direktur"]) && (
           <Bagian judul={`Jatah cuti ${hariIni.slice(0, 4)}`} keterangan="Memberi 12 hari cuti kepada karyawan tetap dan PKWT yang sudah bekerja minimal 12 bulan. Tiap orang hanya sekali setahun, jadi aman ditekan lagi untuk yang baru genap setahun.">
             <FormAksi
@@ -373,5 +376,63 @@ export async function Pengajuan({ ctx }: { ctx: Ctx }) {
         </Bagian>
       </div>
     </>
+  );
+}
+
+const STATUS_JADWAL = { menunggu: ["Menunggu", "peringatan"], disetujui: ["Berlaku", "baik"], ditolak: ["Ditolak", "bahaya"], dibatalkan: ["Dibatalkan", "netral"] } as const;
+
+/** Pindah lokasi, jam lain, atau libur untuk tanggal tertentu. Yang dibuat site lead dan kantor langsung berlaku. */
+async function PerubahanJadwal({ ctx, nama, hariIni }: { ctx: Ctx; nama: Map<string, string>; hariIni: string }) {
+  const [{ data }, { data: site }, { data: orang }] = await Promise.all([
+    terbukaDanTerbaru(() => ctx.sb.from("jadwal_ubah").select("*").order("created_at", { ascending: false }), (q) => q.eq("status", "menunggu"), 60),
+    ctx.sb.from("sites").select("id, nama, projects(status)").order("nama"),
+    ctx.sb.from("employees").select("id, nama").eq("jenis", "internal").eq("aktif", true).order("nama"),
+  ]);
+  const daftar = data ?? [];
+  const lokasi = new Map((site ?? []).map((x) => [x.id as string, x.nama as string]));
+  const aktif = (site ?? []).filter((x) => (x.projects as unknown as { status: string } | null)?.status !== "selesai");
+  return (
+    <Bagian
+      judul="Perubahan jadwal"
+      keterangan="Pindah lokasi, jam lain, atau libur untuk tanggal tertentu. Yang diajukan site lead langsung berlaku."
+      rapat={daftar.length > 0}
+      aksi={<UbahJadwal orang={(orang ?? []).map((o) => ({ id: o.id as string, nama: o.nama as string }))} lokasi={aktif.map((x) => ({ id: x.id as string, nama: x.nama as string }))} />}
+    >
+      {!daftar.length ? (
+        <Kosong>Belum ada perubahan jadwal.</Kosong>
+      ) : (
+        <div className="px-5">
+          <Tabel kepala={["Karyawan", "Perubahan", "Status", ""]} ringkas={2}>
+            {daftar.map((r) => {
+              const [l, n] = STATUS_JADWAL[r.status as keyof typeof STATUS_JADWAL] ?? [String(r.status), "netral"];
+              return (
+                <tr key={r.id as string}>
+                  <Sel>
+                    <span className="font-medium">{nama.get(r.employee_id as string) ?? "Karyawan"}</span>
+                    {r.site_id ? <Sub>{lokasi.get(r.site_id as string)}</Sub> : null}
+                  </Sel>
+                  <Sel>
+                    {kalimatJadwal(r, lokasi.get(r.site_tujuan_id as string))}
+                    {r.alasan ? <Sub>{r.alasan as string}</Sub> : null}
+                  </Sel>
+                  <Sel><Lencana nada={n}>{l}</Lencana></Sel>
+                  <Sel kanan>
+                    <span className="inline-flex flex-wrap justify-end gap-2">
+                      {r.status === "menunggu" && r.employee_id !== ctx.pegawai.id && (
+                        <>
+                          <TombolAksi aksi="pengajuan_putuskan" payload={{ objek: "jadwal_ubah", id: r.id, keputusan: "disetujui" }} label="Setujui" tahan />
+                          <TombolAksi aksi="pengajuan_putuskan" payload={{ objek: "jadwal_ubah", id: r.id, keputusan: "ditolak" }} label="Tolak" varian="bahaya" alasan={{ label: "Alasan penolakan", wajib: true }} kunciAlasan="catatan" />
+                        </>
+                      )}
+                      {r.status === "disetujui" && (r.selesai as string) >= hariIni && <TombolAksi aksi="jadwal_batal" payload={{ id: r.id }} label="Batalkan" varian="bahaya" />}
+                    </span>
+                  </Sel>
+                </tr>
+              );
+            })}
+          </Tabel>
+        </div>
+      )}
+    </Bagian>
   );
 }

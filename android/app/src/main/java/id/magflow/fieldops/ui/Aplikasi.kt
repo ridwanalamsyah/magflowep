@@ -56,6 +56,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import id.magflow.fieldops.util.Notifikasi
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +83,10 @@ import id.magflow.fieldops.data.Sinkron
 import id.magflow.fieldops.data.StatusSesi
 import id.magflow.fieldops.ui.layar.*
 import id.magflow.fieldops.ui.tema.Warna
+import id.magflow.fieldops.ui.tema.infoFitur
+import id.magflow.fieldops.ui.komponen.Kosong
+import id.magflow.fieldops.ui.komponen.LayarGulir
+import id.magflow.fieldops.ui.layar.LayarUbahJadwal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -135,6 +144,7 @@ private fun Aktif(w: Wadah, bukaDari: MutableStateFlow<String?>, onAktif: () -> 
     LaunchedEffect(Unit) {
         onAktif()
         Sinkron.jadwalkanBerkala(ctx)
+        Sinkron.pantauCepat(ctx)
         w.repo.segarkan()
         // Coba kirim langsung; antrean WorkManager tetap jadi cadangan bila gagal.
         if (!Sinkron.kirimLangsung(ctx)) Sinkron.mintaKirim(ctx)
@@ -143,6 +153,18 @@ private fun Aktif(w: Wadah, bukaDari: MutableStateFlow<String?>, onAktif: () -> 
     if (data == null) {
         LayarMuatAwal(if (muat.memuat) null else muat.galat) { cakupan.launch { w.repo.segarkan() } }
         return
+    }
+
+    // Kabar baru langsung muncul, juga saat aplikasi sedang dibuka.
+    LaunchedEffect(data.notifikasi) { Notifikasi.tampilkanBaru(ctx, w.sesi, data) }
+    val pemilik = LocalLifecycleOwner.current
+    LaunchedEffect(pemilik) {
+        pemilik.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (System.currentTimeMillis() - w.repo.status.value.terakhir > 30_000) w.repo.segarkan(diam = true)
+                delay(40_000)
+            }
+        }
     }
 
     // Jam kerja bisa berubah saat pindah site; pengingat mengikuti data terbaru.
@@ -280,7 +302,6 @@ private fun Utama(bukaDari: MutableStateFlow<String?>) {
                     layar("timesheet") { LayarTimesheet() }
                     layar("temuan") { LayarTemuan() }
                     layar("fit") { LayarFitToWork() }
-                    layar("tbm") { LayarTbm() }
                     layar("izin_kerja") { LayarIzinKerja() }
                     layar("sos") { LayarSos() }
                     layar("insiden") { LayarInsiden() }
@@ -292,6 +313,7 @@ private fun Utama(bukaDari: MutableStateFlow<String?>) {
                     layar("survei") { LayarSurvei() }
                     layar("reimburse") { LayarReimburse() }
                     layar("pengajuan") { LayarPengajuan() }
+                    layar("ubah_jadwal") { LayarUbahJadwal() }
                     layar("persetujuan") { LayarPersetujuan() }
                     layar("jadwal") { LayarJadwal() }
                     layar("slip") { LayarSlip() }
@@ -318,7 +340,10 @@ private fun NavGraphBuilder.layar(rute: String, isi: @Composable (NavBackStackEn
         LocalLingkupLayar provides this,
         LocalRuteLayar provides rute.substringBefore('/'),
         LocalDiTab provides TAB.any { it.rute == rute },
-    ) { isi(e) }
+    ) {
+        if (beranda()?.menyala(rute) != false) isi(e)
+        else LayarGulir(infoFitur(rute)?.label ?: "Fitur", kembali = LocalNav.current::kembali) { Kosong("Sedang dimatikan", "Fitur ini belum dipakai. Kantor bisa menyalakannya kapan saja.") }
+    }
 }
 
 private class NavApi(private val nav: NavHostController) : Nav {

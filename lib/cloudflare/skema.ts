@@ -196,7 +196,7 @@ export const SKEMA_TABEL: Record<string, MetaTabel> = {
     pk: "id",
     autoUuid: true,
     booleans: ["lulus"],
-    jsons: ["hasil_json"],
+    jsons: ["hasil_json", "halaman"],
     timestamptz: ["created_at", "ditinjau_at"],
   },
   itp_items: {
@@ -451,6 +451,8 @@ export const SKEMA_TABEL: Record<string, MetaTabel> = {
   meeting_minutes: { pk: "id", autoUuid: true, timestamptz: ["created_at"] },
   project_risks: { pk: "id", autoUuid: true, timestamptz: ["created_at"] },
   project_documents: { pk: "id", autoUuid: true, booleans: ["tampil_klien"], timestamptz: ["created_at"] },
+  timesheet_berkas: { pk: "id", autoUuid: true, jsons: ["berkas", "baris"], timestamptz: ["created_at"], audit: true },
+  jadwal_ubah: { pk: "id", autoUuid: true, timestamptz: ["created_at"], audit: true },
   lokasi_baru: { pk: "id", autoUuid: true, timestamptz: ["diputuskan_at", "created_at"], audit: true },
   lokasi_baru_absen: { pk: "id", autoUuid: true, jsons: ["isi"], timestamptz: ["waktu_server"] },
   material_requests: { pk: "id", autoUuid: true, jsons: ["barang"], timestamptz: ["created_at"], audit: true },
@@ -591,6 +593,8 @@ const RELASI_0002: Record<string, Record<string, RelasiMeta>> = {
     employees: { target: "employees", jenis: "m2o", kolomAsal: "employee_id", kolomTarget: "id" },
     projects: { target: "projects", jenis: "m2o", kolomAsal: "project_id", kolomTarget: "id" },
   },
+  timesheet_berkas: { sites: { target: "sites", jenis: "m2o", kolomAsal: "site_id", kolomTarget: "id" } },
+  jadwal_ubah: { employees: { target: "employees", jenis: "m2o", kolomAsal: "employee_id", kolomTarget: "id" } },
   lokasi_baru: {
     employees: { target: "employees", jenis: "m2o", kolomAsal: "employee_id", kolomTarget: "id" },
     lokasi_baru_absen: { target: "lokasi_baru_absen", jenis: "o2m", kolomAsal: "id", kolomTarget: "lokasi_id" },

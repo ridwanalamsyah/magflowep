@@ -5,6 +5,10 @@ import { kabari, penerimaProyek } from "@/lib/server/aksi-hp";
 import { galatDb, GalatApi, punyaPeran, punyaPeranGlobal, wajibInternal, wajibPeran, type Konteks } from "@/lib/server/konteks";
 import { bacaKelola, buatKelola, cabutIzinKerja, hapusKelola, mundurKelola, ubahKelola } from "@/lib/server/kelola-data";
 import { bulanRomawi } from "@/lib/tagihan";
+import { SKEMA_AKSI } from "@/lib/kontrak/hp";
+import { ajukanJadwal, batalkanJadwal } from "@/lib/server/jadwal-ubah";
+import { bacaTimesheet } from "@/lib/server/timesheet-berkas";
+import { MAKS_BARIS, rapikanBaris } from "@/lib/timesheet";
 
 /**
  * Tindakan Panel Kantor untuk fitur lanjutan PRD (jadwal & RAB proyek, notulen, risiko, pengadaan,
@@ -21,6 +25,13 @@ const uuidOpsi = z.union([uuid, z.literal("")]).optional().nullable();
 const rupiah = z.number().int().min(0).max(1_000_000_000_000);
 const skor = z.coerce.number().int().min(1).max(5);
 
+/** Site lead ikut boleh membetulkan timesheet proyeknya. */
+async function wajibTimesheet(ctx: Konteks, id: string) {
+  const { data } = await ctx.admin.from("timesheet_berkas").select("sites(project_id)").eq("id", id).maybeSingle();
+  if (!data) throw new GalatApi(404, "Timesheet tidak ditemukan.", "tidak_ada");
+  wajibPeran(ctx, ["pm", "site_lead", "direktur"], (data.sites as unknown as { project_id: string } | null)?.project_id);
+}
+
 const jenisKelola = z.string().max(40);
 const nilaiKelola = z.record(z.string(), z.unknown());
 
@@ -32,6 +43,11 @@ export const SKEMA_LANJUTAN = {
   kelola_hapus: z.object({ jenis: jenisKelola, id: uuid }),
   kelola_mundur: z.object({ jenis: jenisKelola, id: uuid }),
   galat_selesai: z.object({ kunci: z.string().regex(/^[0-9a-f]{24}$/) }),
+  // Timesheet berkas dan perubahan jadwal
+  timesheet_isi: z.object({ id: uuid, pengawas: opsi(120), baris: z.array(z.object({ nama: z.string().max(120), tanggal, mulai: z.string().max(5), selesai: z.string().max(5), uraian: z.string().max(500) })).max(MAKS_BARIS) }),
+  timesheet_baca: z.object({ id: uuid }),
+  jadwal_ubah: SKEMA_AKSI.jadwal_ubah,
+  jadwal_batal: SKEMA_AKSI.jadwal_batal,
   izin_kerja_cabut: z.object({ id: uuid, alasan: teks(300) }),
   // Proyek: jadwal
   jadwal_simpan: z
@@ -269,6 +285,24 @@ export async function jalankanLanjutan(ctx: Konteks, aksi: AksiLanjutan, data: u
       wajibPeran(ctx, [...KELOLA_PROYEK], await proyekDari(ctx, "project_documents", d.id));
       return simpan(ctx, "project_documents", d.id, { tampil_klien: d.tampil }, "Dokumen gagal diubah.");
     }
+    case "timesheet_isi": {
+      const d = data as D<"timesheet_isi">;
+      await wajibTimesheet(ctx, d.id);
+      const baris = rapikanBaris(d.baris);
+      const { error } = await ctx.admin.from("timesheet_berkas").update({ baris, pengawas: kosongNull(d.pengawas), status: baris.length ? "terbaca" : "belum_terbaca", diperiksa_oleh: ctx.pegawai.id }).eq("id", d.id);
+      if (error) galatDb(error, "Timesheet gagal disimpan.");
+      return { id: d.id };
+    }
+    case "timesheet_baca": {
+      const d = data as D<"timesheet_baca">;
+      await wajibTimesheet(ctx, d.id);
+      if ((await bacaTimesheet(ctx.admin, d.id, ctx.pegawai.id)) !== "terbaca") throw new GalatApi(422, "Belum bisa dibaca otomatis. Berkasnya aman, isinya bisa diketik lewat Isi.", "belum_terbaca");
+      return { id: d.id };
+    }
+    case "jadwal_ubah":
+      return ajukanJadwal(ctx, data as D<"jadwal_ubah">);
+    case "jadwal_batal":
+      return batalkanJadwal(ctx, (data as D<"jadwal_batal">).id);
     case "dokproyek_hapus": {
       const d = data as D<"dokproyek_hapus">;
       wajibPeran(ctx, [...KELOLA_PROYEK], await proyekDari(ctx, "project_documents", d.id));

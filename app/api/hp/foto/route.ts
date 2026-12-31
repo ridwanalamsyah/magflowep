@@ -5,7 +5,7 @@ import { bacaKonteks, GalatApi, tangani, wajibInternal } from "@/lib/server/kont
 export const dynamic = "force-dynamic";
 
 const FOLDER_FOTO = new Set([
-  "absen", "laporan", "insiden", "tbm", "reimburse", "bast", "timesheet", "alat", "survei", "inspeksi",
+  "absen", "laporan", "insiden", "tbm", "reimburse", "bast", "timesheet", "alat", "survei", "inspeksi", "uji",
 ]);
 const MAKS_BYTE = 600 * 1024;
 

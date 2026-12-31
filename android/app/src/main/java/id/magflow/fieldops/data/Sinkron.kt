@@ -36,6 +36,8 @@ class Sinkron(context: Context, params: WorkerParameters) : CoroutineWorker(cont
         val w = (applicationContext as MagflowApp).wadah
         if (w.sesi.status.value != StatusSesi.AKTIF) return Result.success()
         val berkala = inputData.getBoolean(KUNCI_BERKALA, false)
+        // Pemeriksaan cepat menyambung dirinya sendiri; jadwal 15 menit tetap jadi cadangan bila rantainya diputus sistem.
+        if (inputData.getBoolean(KUNCI_CEPAT, false)) pantauCepat(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
 
         val hasil = kunci.withLock { kirimSemua(w.db, w.api) }
 
@@ -50,6 +52,9 @@ class Sinkron(context: Context, params: WorkerParameters) : CoroutineWorker(cont
 
     companion object {
         private const val KUNCI_BERKALA = "berkala"
+        private const val KUNCI_CEPAT = "cepat"
+        private const val NAMA_CEPAT = "pantau-cepat"
+        private const val JEDA_CEPAT_MENIT = 5L
         private const val NAMA_SEKALI = "kirim-antrean"
         private const val NAMA_BERKALA = "pantau-berkala"
         private val kunci = Mutex()
@@ -89,7 +94,17 @@ class Sinkron(context: Context, params: WorkerParameters) : CoroutineWorker(cont
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAMA_BERKALA, ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
+        /** Kabar baru diperiksa tiap 5 menit di latar, lebih rapat dari batas 15 menit jadwal berkala Android. */
+        fun pantauCepat(context: Context, aturan: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+            val req = OneTimeWorkRequestBuilder<Sinkron>()
+                .setInitialDelay(JEDA_CEPAT_MENIT, TimeUnit.MINUTES)
+                .setInputData(workDataOf(KUNCI_BERKALA to true, KUNCI_CEPAT to true))
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(NAMA_CEPAT, aturan, req)
+        }
+
         fun hentikanSemua(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(NAMA_CEPAT)
             WorkManager.getInstance(context).cancelUniqueWork(NAMA_BERKALA)
             Pengingat.hentikan(context)
         }

@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import id.magflow.fieldops.data.LaporanTim
 import id.magflow.fieldops.ui.GambarServer
@@ -46,9 +45,7 @@ import id.magflow.fieldops.ui.komponen.BarisCentang
 import id.magflow.fieldops.ui.komponen.DeretFoto
 import id.magflow.fieldops.ui.komponen.GeserPersen
 import id.magflow.fieldops.ui.komponen.Isian
-import id.magflow.fieldops.ui.komponen.IsianJam
 import id.magflow.fieldops.ui.komponen.IsianTanggal
-import id.magflow.fieldops.ui.komponen.KanvasTtd
 import id.magflow.fieldops.ui.komponen.Kartu
 import id.magflow.fieldops.ui.komponen.Kosong
 import id.magflow.fieldops.ui.komponen.Layar
@@ -59,7 +56,6 @@ import id.magflow.fieldops.ui.komponen.Segmen
 import id.magflow.fieldops.ui.komponen.TombolKedua
 import id.magflow.fieldops.ui.komponen.TombolTahan
 import id.magflow.fieldops.ui.komponen.TombolUtama
-import id.magflow.fieldops.ui.komponen.rememberTtd
 import id.magflow.fieldops.ui.tema.Warna
 import id.magflow.fieldops.util.Foto
 import id.magflow.fieldops.util.Lokasi
@@ -97,7 +93,7 @@ fun LayarLaporan(idKembali: String?) {
     val sesudah = remember { mutableStateListOf<File>() }
 
     pengirim.idKlien?.let { id ->
-        SuksesKiriman(id, "Laporan terkirim", "Site lead akan memeriksa laporan ${Waktu.tanggal(tanggal)}. Progres proyek di web kantor ikut diperbarui.", onSelesai = nav::keBeranda, tombol = "Kembali ke Beranda")
+        SuksesKiriman(id, "Laporan terkirim", "${if ("site_lead" in b.profil.peran) "Laporan ${Waktu.tanggal(tanggal)} langsung diterima." else "Site lead akan memeriksa laporan ${Waktu.tanggal(tanggal)}."} Progres proyek di web kantor ikut diperbarui.", onSelesai = nav::keBeranda, tombol = "Kembali ke Beranda")
         return
     }
     if (lapisanKamera(kamera)) return
@@ -251,57 +247,6 @@ fun LayarAbsenTim() {
             BarisCentang("Pilih semua (${calon.size})", pilih.size == calon.size, { c -> pilih.clear(); if (c) pilih.addAll(calon.map { it.employeeId }) })
             calon.forEach { a -> BarisCentang(a.nama, a.employeeId in pilih, { c -> if (c) pilih.add(a.employeeId) else pilih.remove(a.employeeId) }, a.jabatan) }
         }
-    }
-}
-
-// ----------------------------------------------------------------------------- Timesheet
-
-@Composable
-fun LayarTimesheet() {
-    val w = LocalWadah.current
-    val nav = LocalNav.current
-    val ctx = LocalContext.current
-    val b = beranda() ?: return
-    val site = b.site ?: return PerluSite("Timesheet")
-    val pengirim = rememberPengirim()
-    val ttd = rememberTtd()
-    var tanggal by rememberSaveable { mutableStateOf(Waktu.tanggalIso(w.sesi.waktuSekarang(), site.zonaWaktu)) }
-    var uraian by rememberSaveable { mutableStateOf("") }
-    var mulai by rememberSaveable { mutableStateOf(site.jamMasuk) }
-    var selesai by rememberSaveable { mutableStateOf(site.jamPulang) }
-    var personel by rememberSaveable { mutableStateOf(b.tim.count { it.jamMasuk != null }.coerceAtLeast(1).toString()) }
-    var pengawas by rememberSaveable { mutableStateOf("") }
-    var galat by remember { mutableStateOf<String?>(null) }
-
-    pengirim.idKlien?.let { id ->
-        SuksesKiriman(id, "Timesheet tersimpan", "Timesheet ${Waktu.tanggal(tanggal)} ditandatangani $pengawas.", onSelesai = nav::keBeranda)
-        return
-    }
-    LayarGulir("Timesheet", kembali = nav::kembali, subjudul = site.nama, bawah = {
-        TeksGalat(galat ?: pengirim.galat)
-        TombolTahan("Tahan untuk simpan", aktif = uraian.trim().length >= 5 && pengawas.trim().length >= 3 && !ttd.kosong && (personel.toIntOrNull() ?: 0) > 0, onSelesai = {
-            if (selesai <= mulai) { galat = "Jam selesai harus setelah jam mulai."; return@TombolTahan }
-            val bmp = ttd.keBitmap() ?: return@TombolTahan
-            val f = Foto.simpanPng(ctx, bmp)
-            pengirim.kirim(
-                "timesheet", "Timesheet ${Waktu.tanggal(tanggal)}",
-                buildJsonObject {
-                    put("siteId", site.id); put("tanggal", tanggal); put("uraian", uraian.trim())
-                    put("jamMulai", mulai); put("jamSelesai", selesai); put("jumlahPersonel", personel.toInt()); put("pengawasNama", pengawas.trim())
-                },
-                fotoTunggal = mapOf("ttdPath" to f), folder = "timesheet",
-            )
-        })
-    }) {
-        IsianTanggal(tanggal, { tanggal = it }, "Tanggal")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IsianJam(mulai, { mulai = it }, "Mulai", Modifier.weight(1f))
-            IsianJam(selesai, { selesai = it }, "Selesai", Modifier.weight(1f))
-        }
-        Isian(personel, { personel = it.filter(Char::isDigit).take(3) }, "Jumlah personel", papanKetik = KeyboardType.Number, akhiran = "orang")
-        Isian(uraian, { uraian = it }, "Uraian pekerjaan", baris = 3)
-        Isian(pengawas, { pengawas = it }, "Nama pengawas klien")
-        KanvasTtd(ttd, "Tanda tangan pengawas")
     }
 }
 

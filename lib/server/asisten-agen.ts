@@ -104,7 +104,7 @@ async function pakaiAlat(ctx: Konteks, nama: string, args: Record<string, unknow
 
 /** Mengirim permintaan ke Google. Langsung, atau lewat wilayah lain. */
 export type Kirim = (url: string, init: { headers: Record<string, string>; body: string; signal: AbortSignal }) => Promise<Response>;
-interface Opsi {
+export interface Opsi {
   alamat: string;
   kunci: string;
   model: string;
@@ -228,6 +228,22 @@ async function cobaPanggil(opsi: Opsi, badan: (model: string) => object, tenggat
     if (++m >= model.length) throw akhir;
   }
   throw akhir;
+}
+
+/** Satu pertanyaan tanpa alat dengan jawaban JSON, misalnya membaca isi dokumen. */
+export async function tanyaJson(opsi: Omit<Opsi, "instruksi" | "isi">, instruksi: string, parts: Bagian[], batasMs: number): Promise<unknown> {
+  const j = await panggil(
+    { ...opsi, instruksi, isi: [] },
+    (model) => ({
+      systemInstruction: { parts: [{ text: instruksi }] },
+      contents: [{ role: "user", parts }],
+      generationConfig: { maxOutputTokens: 32768, responseMimeType: "application/json", ...(/^gemini-[12]/.test(model) ? {} : { thinkingConfig: { thinkingLevel: "LOW" } }) },
+    }),
+    Date.now() + batasMs,
+    batasMs,
+  );
+  const teks = (j.candidates?.[0]?.content?.parts ?? []).filter((b) => !b.thought).map((b) => b.text ?? "").join("");
+  return JSON.parse(teks.replace(/^\s*```(?:json)?|```\s*$/g, ""));
 }
 
 export async function jalankanAgen(ctx: Konteks, opsi: Opsi): Promise<HasilAgen> {

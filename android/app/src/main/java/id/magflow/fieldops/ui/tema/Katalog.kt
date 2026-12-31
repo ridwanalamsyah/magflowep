@@ -49,7 +49,6 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PowerOff
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.RequestQuote
 import androidx.compose.material.icons.outlined.Schedule
@@ -109,13 +108,12 @@ val KATALOG: Map<String, InfoFitur> = mapOf(
     "temuan" to InfoFitur("Temuan", Icons.Outlined.Construction, Kategori.LAPORAN),
     "permintaan" to InfoFitur("Minta barang", Icons.Outlined.ShoppingCart, Kategori.LAPORAN),
     "fit" to InfoFitur("Siap kerja", Icons.Outlined.HealthAndSafety, Kategori.K3),
-    "tbm" to InfoFitur("Toolbox meeting", Icons.Outlined.RecordVoiceOver, Kategori.K3),
     "izin_kerja" to InfoFitur("Izin kerja & LOTO", Icons.Outlined.Lock, Kategori.K3),
     "inspeksi" to InfoFitur("Inspeksi K3", Icons.Outlined.Checklist, Kategori.K3),
     "insiden" to InfoFitur("Lapor insiden", Icons.Outlined.ReportProblem, Kategori.BAHAYA),
     "sos" to InfoFitur("SOS", Icons.Outlined.Sos, Kategori.BAHAYA),
     "padam" to InfoFitur("Jendela padam", Icons.Outlined.PowerOff, Kategori.BAHAYA),
-    "uji" to InfoFitur("Form uji", Icons.Outlined.Science, Kategori.UJI),
+    "uji" to InfoFitur("Laporan uji", Icons.Outlined.Science, Kategori.UJI),
     "alat" to InfoFitur("Alat uji", Icons.Outlined.QrCodeScanner, Kategori.UJI),
     "survei" to InfoFitur("Survei PLTS", Icons.Outlined.SolarPower, Kategori.UJI),
     "bast" to InfoFitur("Tanda tangan BAST", Icons.Outlined.Handshake, Kategori.SERAH),

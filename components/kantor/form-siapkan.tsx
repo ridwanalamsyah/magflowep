@@ -10,7 +10,7 @@ import { kirimMutasiDb } from "@/lib/db-mutasi";
 import { sandiAcak } from "@/lib/sandi-acak";
 
 const ISIAN = "h-11 w-full rounded-lg border border-garis bg-kartu px-3 text-isi text-teks focus:border-aksen focus:outline-none";
-const TUGAS = [["teknisi", "Engineer atau teknisi"], ["site_lead", "Site lead"], ["hse", "HSE"]] as const;
+const TUGAS = [["teknisi", "Engineer atau teknisi"], ["site_lead", "Site lead"], ["hse", "HSE"], ["pm", "Project manager"]] as const;
 const STATUS = [["pkwt", "Kontrak (PKWT)"], ["tetap", "Tetap"], ["harian", "Harian"]] as const;
 
 interface Orang {

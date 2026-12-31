@@ -19,11 +19,12 @@ import id.magflow.fieldops.ui.Aplikasi
 import id.magflow.fieldops.ui.Kunci
 import id.magflow.fieldops.ui.tema.TemaMagflow
 import id.magflow.fieldops.ui.komponen.punyaIzin
+import id.magflow.fieldops.util.Notifikasi
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : FragmentActivity() {
     private val bukaDari = MutableStateFlow<String?>(null)
-    private val izinNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val izinNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) { mintaLatar() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,10 +47,17 @@ class MainActivity : FragmentActivity() {
                 Aplikasi(w, bukaDari) {
                     if (status == StatusSesi.AKTIF && Build.VERSION.SDK_INT >= 33 && !punyaIzin(this, Manifest.permission.POST_NOTIFICATIONS)) {
                         izinNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
+                    } else if (status == StatusSesi.AKTIF) mintaLatar()
                 }
             }
         }
+    }
+
+    private fun mintaLatar() {
+        val sesi = (application as MagflowApp).wadah.sesi
+        if (sesi.bateraiDitanya || !Notifikasi.diizinkan(this) || Notifikasi.bebasBaterai(this)) return
+        sesi.bateraiDitanya = true
+        Notifikasi.mintaBebasBaterai(this)
     }
 
     override fun onNewIntent(intent: Intent) {

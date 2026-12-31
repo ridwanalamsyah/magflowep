@@ -34,7 +34,8 @@ export const SKEMA_AKSI = {
     akurasi: z.number().min(0).max(10000),
     waktuHp: iso,
     offline: z.boolean(),
-    apd: z.array(z.object({ item: teks(40), ok: z.boolean() })).min(1),
+    /** Kosong hanya untuk site lead dan project manager yang absen di luar area. */
+    apd: z.array(z.object({ item: teks(40), ok: z.boolean() })),
     wajahCocok: z.boolean(),
     skorWajah: z.number().min(0).max(1),
     percobaanWajah: z.number().int().min(1).max(10),
@@ -122,6 +123,25 @@ export const SKEMA_AKSI = {
     pengawasNama: teks(120),
     ttdPath: pathFoto,
   }),
+  /** Timesheet klien sebagai foto atau halaman PDF; `teks` adalah hasil baca di HP bila ada. */
+  timesheet_berkas: z.object({ siteId: uuid, berkas: z.array(pathFoto).min(1).max(20), teks: z.string().max(60_000).optional() }),
+  jadwal_ubah: z
+    .object({
+      /** Kosong berarti untuk diri sendiri. */
+      employeeIds: z.array(uuid).max(100).optional(),
+      siteId: uuid.optional(),
+      jenis: z.enum(["pindah", "jam", "libur"]),
+      mulai: tanggal,
+      selesai: tanggal,
+      siteTujuanId: uuid.optional(),
+      jamMasuk: jam.optional(),
+      jamPulang: jam.optional(),
+      alasan: teks(300),
+    })
+    .refine((d) => d.selesai >= d.mulai, { message: "Tanggal selesai sebelum mulai", path: ["selesai"] })
+    .refine((d) => d.jenis !== "pindah" || Boolean(d.siteTujuanId), { message: "Pilih lokasi tujuan", path: ["siteTujuanId"] })
+    .refine((d) => d.jenis !== "jam" || Boolean(d.jamMasuk && d.jamPulang && d.jamMasuk !== d.jamPulang), { message: "Isi jam masuk dan jam pulang", path: ["jamMasuk"] }),
+  jadwal_batal: z.object({ id: uuid }),
   temuan: z.object({
     projectId: uuid,
     kategori: z.enum(["ncr", "punch_list", "rfi", "hambatan"]),
@@ -141,7 +161,7 @@ export const SKEMA_AKSI = {
     .refine((d) => !d.selesai || d.selesai >= d.mulai, { message: "Tanggal selesai sebelum mulai", path: ["selesai"] }),
   pengajuan_batal: z.object({ id: uuid }),
   putuskan: z.object({
-    objek: z.enum(["requests", "attendance", "reimbursements", "devices"]),
+    objek: z.enum(["requests", "attendance", "reimbursements", "devices", "jadwal_ubah"]),
     id: uuid,
     keputusan: z.enum(["disetujui", "ditolak"]),
     catatan: z.string().trim().max(300).optional(),
@@ -155,11 +175,18 @@ export const SKEMA_AKSI = {
     strukPath: pathFoto,
   }),
   uji: z.object({
-    templateId: uuid,
     siteId: uuid,
-    alatKode: teks(40),
-    saksi: teks(120),
-    nilai: z.record(z.string(), z.union([z.number(), z.string(), z.record(z.string(), z.union([z.number(), z.string()]))])),
+    templateId: uuid.optional(),
+    /** Nama pengujian bila tidak memakai template. */
+    judul: teks(160).optional(),
+    tanggal: tanggal.optional(),
+    /** Lembar asli yang sudah ditandatangani. Aplikasi versi lama belum mengirimnya. */
+    halaman: z.array(pathFoto).max(20).default([]),
+    lulus: z.boolean().optional(),
+    catatan: z.string().trim().max(2000).optional(),
+    alatKode: teks(40).optional(),
+    saksi: teks(120).optional(),
+    nilai: z.record(z.string(), z.union([z.number(), z.string(), z.record(z.string(), z.union([z.number(), z.string()]))])).default({}),
   }),
   alat_pinjam: z.object({ kode: teks(40) }),
   alat_kembali: z.object({ kode: teks(40), kondisi: z.enum(["baik", "rusak", "perlu_kalibrasi"]), fotoPath: pathFoto }),

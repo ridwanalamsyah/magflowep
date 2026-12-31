@@ -28,6 +28,11 @@ object BacaStruk {
         runCatching { withTimeoutOrNull(BATAS_MS) { AturanStruk.urai(baris(context, foto), hariIni) } }.getOrNull() ?: Struk()
     }
 
+    /** Seluruh teks satu halaman, tersusun per baris. Kosong bila tidak terbaca. */
+    suspend fun teks(context: Context, foto: File): String = withContext(Dispatchers.Default) {
+        runCatching { withTimeoutOrNull(BATAS_MS) { baris(context, foto).joinToString("\n") } }.getOrNull().orEmpty()
+    }
+
     private suspend fun baris(context: Context, foto: File): List<String> {
         val gambar = InputImage.fromFilePath(context, Uri.fromFile(foto))
         val pembaca = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)

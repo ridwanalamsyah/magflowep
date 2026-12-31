@@ -8,7 +8,7 @@ export interface OrangBaru {
   noHp: string;
   jabatan?: string;
   statusKontrak: "tetap" | "pkwt" | "harian" | "eksternal";
-  peran: "teknisi" | "site_lead" | "hse";
+  peran: "teknisi" | "site_lead" | "hse" | "pm";
   /** Diisi berarti akun aplikasinya langsung dibuat. */
   sandi?: string;
 }

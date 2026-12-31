@@ -8,6 +8,9 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.core.content.res.ResourcesCompat
 import androidx.exifinterface.media.ExifInterface
 import id.magflow.fieldops.R
@@ -93,6 +96,31 @@ object Foto {
                 kerja = kecil
                 kualitas = 78
             }
+        }
+    }
+
+    /** Foto atau PDF pilihan karyawan menjadi halaman JPG siap kirim. */
+    suspend fun halaman(context: Context, uri: Uri, maks: Int): List<File> = withContext(Dispatchers.IO) {
+        val salinan = File(context.cacheDir, "pilihan_${UUID.randomUUID()}")
+        context.contentResolver.openInputStream(uri)?.use { masuk -> salinan.outputStream().use { masuk.copyTo(it) } } ?: error("Berkas tidak bisa dibuka")
+        val pdf = salinan.inputStream().use { val awal = ByteArray(5); it.read(awal) == 5 && String(awal, Charsets.US_ASCII) == "%PDF-" }
+        if (!pdf) return@withContext listOf(olah(context, salinan, emptyList()))
+        try {
+            ParcelFileDescriptor.open(salinan, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                PdfRenderer(fd).use { r ->
+                    (0 until minOf(r.pageCount, maks)).map { i ->
+                        r.openPage(i).use { h ->
+                            val skala = 2000f / max(h.width, h.height)
+                            val bmp = Bitmap.createBitmap((h.width * skala).toInt().coerceAtLeast(1), (h.height * skala).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                            bmp.eraseColor(Color.WHITE)
+                            h.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            berkasBaru(context).also { it.writeBytes(kompres(bmp)); bmp.recycle() }
+                        }
+                    }
+                }
+            }
+        } finally {
+            salinan.delete()
         }
     }
 

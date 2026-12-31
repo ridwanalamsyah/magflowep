@@ -7,7 +7,7 @@ export type JenisKelola =
   | "kontrak" | "kontrak_item" | "tagihan" | "mutasi_bank" | "hutang" | "opname" | "po" | "jaminan" | "nomor_surat" | "dana"
   | "alat" | "sewa" | "surat_jalan" | "permintaan" | "vendor_penawaran" | "kendaraan"
   | "pengajuan" | "kasbon" | "karyawan" | "pelatihan" | "kinerja" | "pengumuman" | "lowongan" | "pelamar"
-  | "proyek" | "site" | "timesheet" | "survei"
+  | "proyek" | "site" | "timesheet" | "timesheet_berkas" | "laporan_uji" | "survei"
   | "tiket" | "perawatan" | "aset" | "plts" | "template_uji"
   | "stok" | "kontrak_ubah" | "surat_karyawan"
   | "jurnal_manual" | "aset_tetap" | "pajak_potong";

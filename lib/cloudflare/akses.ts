@@ -254,6 +254,7 @@ export function filterBacaTabel(tabel: string, aktor: KonteksAktor | null): Klau
 
     case "location_anomalies":
     case "requests":
+    case "jadwal_ubah":
     case "reimbursements":
     case "kasbon": {
       if (isOffice(aktor)) return null;
@@ -283,6 +284,11 @@ export function filterBacaTabel(tabel: string, aktor: KonteksAktor | null): Klau
 
     case "timesheets":
       return klausaAnggotaSite(aktor, "timesheets.site_id", false);
+
+    // Berisi nama dan jam kerja orang, jadi tidak untuk akun klien.
+    case "timesheet_berkas":
+      if (!internal) return { sql: "0 = 1", params: [] };
+      return klausaAnggotaSite(aktor, "timesheet_berkas.site_id", true);
 
     case "sos_events": {
       if (adaPeranGlobal(aktor, ["direktur"])) return null;
@@ -418,6 +424,8 @@ export function cekIzinTulis(
     case "surat_karyawan":
     case "lokasi_baru":
     case "lokasi_baru_absen":
+    case "timesheet_berkas":
+    case "jadwal_ubah":
       return { boleh: false };
 
     case "employees":
@@ -477,7 +485,7 @@ export function cekIzinTulis(
       if (operasi === "INSERT") return { boleh: internal && barisBaru?.employee_id === me };
       if (operasi === "UPDATE") {
         if (barisLama?.employee_id === me) {
-          return { boleh: barisLama?.status === "dikembalikan" && barisBaru?.status === "dikirim" };
+          return { boleh: barisLama?.status === "dikembalikan" && (barisBaru?.status === "dikirim" || (barisBaru?.status === "diterima" && adaPeran(aktor, ["site_lead"]))) };
         }
         return { boleh: internal && (adaPeranGlobal(aktor, ["direktur", "hr", "finance"]) || adaPeran(aktor, ["site_lead", "pm"])) };
       }

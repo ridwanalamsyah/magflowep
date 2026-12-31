@@ -1,12 +1,16 @@
 package id.magflow.fieldops.util
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -30,6 +34,26 @@ object Notifikasi {
                 description = "SOS, insiden, dan peringatan petir"
             },
         )
+    }
+
+    /** true bila notifikasi aplikasi ini diizinkan di HP. */
+    fun diizinkan(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    /** true bila penghemat baterai tidak menahan pemeriksaan kabar di latar. */
+    fun bebasBaterai(context: Context): Boolean =
+        context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+
+    fun bukaPengaturan(context: Context) {
+        val i = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    /** Aplikasi dibagikan langsung oleh perusahaan, bukan lewat toko, dan kabar persetujuan harus sampai saat layar mati. */
+    @SuppressLint("BatteryLife")
+    fun mintaBebasBaterai(context: Context) {
+        val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+        runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     }
 
     fun ingatkanAbsen(context: Context, judul: String, isi: String) {

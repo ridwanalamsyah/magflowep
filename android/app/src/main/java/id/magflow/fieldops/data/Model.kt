@@ -29,7 +29,6 @@ data class Beranda(
     val absenHariIni: AbsenHariIni = AbsenHariIni(),
     val lokasiBaru: List<LokasiBaru> = emptyList(),
     val fitToWorkHariIni: Boolean = false,
-    val tbmHariIni: TbmRingkas? = null,
     val laporanHariIni: LaporanStatus? = null,
     val laporanDikembalikan: List<LaporanKembali> = emptyList(),
     val laporanSaya: List<LaporanRingkas> = emptyList(),
@@ -54,7 +53,25 @@ data class Beranda(
     val aplikasi: VersiAplikasi? = null,
     val pengumuman: List<Pengumuman> = emptyList(),
     val permintaanBarang: List<PermintaanBarang> = emptyList(),
-)
+    /** Fitur yang sedang dimatikan dari panel, disebut dengan rute layarnya. */
+    val fiturMati: List<String> = emptyList(),
+    /** Boleh mengubah jadwal tim; perubahannya langsung berlaku. */
+    val mengaturJadwal: Boolean = false,
+    val lokasiLain: List<LokasiRingkas> = emptyList(),
+    val ubahJadwal: List<UbahJadwal> = emptyList(),
+    val timesheetSaya: List<TimesheetRingkas> = emptyList(),
+) {
+    fun menyala(rute: String?) = rute == null || rute.substringBefore('/') !in fiturMati
+}
+
+@Serializable
+data class LokasiRingkas(val id: String, val nama: String)
+
+@Serializable
+data class UbahJadwal(val id: String, val jenis: String, val mulai: String, val selesai: String, val status: String, val ringkasan: String, val alasan: String? = null, val bisaBatal: Boolean = false)
+
+@Serializable
+data class TimesheetRingkas(val id: String, val siteNama: String, val dikirim: String, val halaman: Int = 1, val status: String, val orang: Int = 0, val hari: Int = 0, val jam: Double = 0.0)
 
 /** Versi terbaru di server; dibandingkan dengan versi terpasang. */
 @Serializable
@@ -115,6 +132,8 @@ data class Profil(
     val pdpDisetujui: Boolean = false,
     val peran: List<String> = emptyList(),
     val siteLead: Boolean = false,
+    /** Site lead dan project manager berkeliling, jadi absen dari mana saja cukup dengan alasan. */
+    val bebasLokasi: Boolean = false,
     val hse: Boolean = false,
     val wajahTerdaftar: List<String> = emptyList(),
     val wajah: List<VektorWajah> = emptyList(),
@@ -190,9 +209,6 @@ data class AnggotaTim(
 
 @Serializable
 data class AbsenHariIni(val masuk: String? = null, val statusMasuk: String? = null, val pulang: String? = null)
-
-@Serializable
-data class TbmRingkas(val id: String, val topik: String)
 
 @Serializable
 data class LaporanStatus(val id: String, val status: String, val alasan: String? = null)

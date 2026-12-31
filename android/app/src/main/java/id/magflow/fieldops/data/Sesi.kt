@@ -152,6 +152,11 @@ class Sesi(private val context: Context) {
 
     fun hapusWajah() = listOf("depan", "kiri", "kanan").forEach { brankas.simpan("wajah_$it", null) }
 
+    /** Izin berjalan di latar cukup diminta sekali; setelah itu lewat halaman Notifikasi. */
+    var bateraiDitanya: Boolean
+        get() = prefs.getBoolean("baterai_ditanya", false)
+        set(v) = prefs.edit().putBoolean("baterai_ditanya", v).apply()
+
     var notifTerlihat: Set<String>
         get() = prefs.getStringSet("notif_terlihat", emptySet()) ?: emptySet()
         set(v) = prefs.edit().putStringSet("notif_terlihat", v.toList().takeLast(300).toSet()).apply()

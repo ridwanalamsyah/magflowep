@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +52,7 @@ import id.magflow.fieldops.ui.komponen.BarisCentang
 import id.magflow.fieldops.ui.komponen.BarisInfo
 import id.magflow.fieldops.ui.komponen.DeretFoto
 import id.magflow.fieldops.ui.komponen.Isian
+import id.magflow.fieldops.ui.komponen.IsianTanggal
 import id.magflow.fieldops.ui.komponen.Kartu
 import id.magflow.fieldops.ui.komponen.Kosong
 import id.magflow.fieldops.ui.komponen.Layar
@@ -156,7 +158,7 @@ fun nilaiKolom(k: KolomUji, mentah: String?): NilaiKolom {
     return NilaiKolom(true, lulus, "${if (lulus) "Memenuhi" else "Di luar batas"} ${if (k.jenis == "min") "≥" else "≤"} ${fAngka.format(batas)}${k.satuan?.let { " $it" } ?: ""}")
 }
 
-// ----------------------------------------------------------------------------- Form uji
+// ----------------------------------------------------------------------------- Laporan uji
 
 @Composable
 fun LayarUji() {
@@ -164,12 +166,21 @@ fun LayarUji() {
     val nav = LocalNav.current
     val ctx = LocalContext.current
     val b = beranda() ?: return
-    val site = b.site ?: return PerluSite("Form uji")
+    if (b.site == null && b.siteTugas.isEmpty()) return PerluSite("Laporan uji")
+    val lokasi = b.siteTugas.ifEmpty { listOfNotNull(b.site) }
     val pengirim = rememberPengirim()
     val cakupan = rememberCoroutineScope()
-    var tpl by remember { mutableStateOf<TemplateUji?>(null) }
-    var alatKode by remember { mutableStateOf<String?>(null) }
-    var saksi by remember { mutableStateOf("") }
+    val pindaian = rememberHalamanPindai()
+    var siteId by rememberSaveable { mutableStateOf((b.site ?: lokasi.first()).id) }
+    // Null berarti belum memilih jenis uji; kosong berarti pengujian di luar template.
+    var jenis by rememberSaveable { mutableStateOf<String?>(null) }
+    val t: TemplateUji? = b.templateUji.firstOrNull { it.id == jenis }
+    var judul by rememberSaveable { mutableStateOf("") }
+    var tanggal by rememberSaveable { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var lulus by rememberSaveable { mutableStateOf<String?>(null) }
+    var catatan by rememberSaveable { mutableStateOf("") }
+    var isiAngka by rememberSaveable { mutableStateOf(false) }
+    var alatKode by rememberSaveable { mutableStateOf<String?>(null) }
     var pindai by remember { mutableStateOf(false) }
     val nilai = remember { mutableStateMapOf<String, String>() }
     var memuatPdf by remember { mutableStateOf<String?>(null) }
@@ -191,14 +202,14 @@ fun LayarUji() {
     }
 
     pengirim.idKlien?.let { id ->
-        SuksesKiriman(id, "Hasil uji tersimpan", "${tpl?.nama}, ${site.nama}", onSelesai = nav::kembali) { h ->
+        SuksesKiriman(id, "Laporan uji terkirim", "${t?.nama ?: judul.trim()}, ${lokasi.firstOrNull { it.id == siteId }?.nama}", onSelesai = nav::kembali) { h ->
             if (h != null) {
                 val kode = h["kode"]?.jsonPrimitive?.content
                 val lulus = h["lulus"]?.jsonPrimitive?.booleanOrNull == true
-                BarisHasil("Kesimpulan", if (lulus) "Lulus" else "Tidak lulus")
+                BarisHasil("Kesimpulan", if (lulus) "Lulus" else "Perlu tindak lanjut")
                 if (kode != null) {
                     BarisHasil("Kode verifikasi", kode)
-                    TombolKedua(if (memuatPdf != null) "Menyiapkan PDF…" else "Bagikan PDF ber-QR", aktif = memuatPdf == null, warna = androidx.compose.ui.graphics.Color.White, onClick = { bagikanPdf(kode) })
+                    TombolKedua(if (memuatPdf != null) "Menyiapkan PDF…" else "Bagikan PDF", aktif = memuatPdf == null, warna = androidx.compose.ui.graphics.Color.White, onClick = { bagikanPdf(kode) })
                     galatPdf?.let { BarisHasil("PDF", it) }
                 }
             }
@@ -210,28 +221,34 @@ fun LayarUji() {
         return
     }
 
-    val t = tpl
-    if (t == null) {
-        Layar("Form uji", kembali = nav::kembali, subjudul = site.nama) {
-            if (b.templateUji.isEmpty()) item { Kosong("Belum ada template uji aktif", "Template dibuat oleh engineer di Panel Kantor.") }
+    if (lapisanKamera(pindaian.kamera, watermark = false)) return
+
+    val j = jenis
+    if (j == null) {
+        Layar("Laporan uji", kembali = nav::kembali, subjudul = "Kirim setelah pengujian selesai dan lembarnya sudah ditandatangani.") {
             items(b.templateUji, key = { it.id }) { x ->
-                Kartu(onClick = { tpl = x; nilai.clear() }) {
+                Kartu(onClick = { jenis = x.id; nilai.clear() }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(x.nama, style = MaterialTheme.typography.titleMedium, color = Warna.Teks)
-                            Text(x.deskripsi ?: "${x.kolom.size} butir pengukuran", style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar)
-                        }
+                        Text(x.nama, style = MaterialTheme.typography.titleMedium, color = Warna.Teks, modifier = Modifier.weight(1f))
+                        Panah()
+                    }
+                }
+            }
+            item {
+                Kartu(onClick = { jenis = ""; nilai.clear() }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Pengujian lain", style = MaterialTheme.typography.titleMedium, color = Warna.Teks, modifier = Modifier.weight(1f))
                         Panah()
                     }
                 }
             }
             if (b.ujiSaya.isNotEmpty()) {
-                item { JudulBagian("Riwayat uji saya") }
+                item { JudulBagian("Terkirim") }
                 items(b.ujiSaya, key = { it.kode }) { u ->
                     Kartu {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(u.judul, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            Lencana(if (u.lulus) "Lulus" else "Tidak lulus", if (u.lulus) Nada.AMAN else Nada.BAHAYA)
+                            Lencana(if (u.lulus) "Lulus" else "Tindak lanjut", if (u.lulus) Nada.AMAN else Nada.WASPADA)
                         }
                         Text("${u.kode}, ${Waktu.tanggal(u.tanggal)}", style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar)
                         TextButton(onClick = { bagikanPdf(u.kode) }, enabled = memuatPdf == null, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(if (memuatPdf == u.kode) "Menyiapkan PDF…" else "Bagikan PDF") }
@@ -244,67 +261,75 @@ fun LayarUji() {
     }
 
     val alat = b.alat.firstOrNull { it.kode.equals(alatKode, ignoreCase = true) }
-    val penilaian = t.kolom.map { it to if (it.masukan != null) nilaiHitung(it, nilai) else nilaiKolom(it, nilai[it.kode]) }
-    val lengkap = penilaian.all { it.second.terisi }
-    val lulus = lengkap && penilaian.all { it.second.lulus }
-    LayarGulir(t.nama, kembali = { tpl = null }, subjudul = site.nama, bawah = {
-        if (lengkap) Pesan(if (lulus) "Semua butir memenuhi syarat." else "Ada butir di luar batas. Hasil tetap disimpan sebagai tidak lulus.", if (lulus) Nada.AMAN else Nada.BAHAYA)
-        TeksGalat(pengirim.galat)
-        TombolTahan("Tahan untuk simpan hasil", aktif = lengkap && alat != null && !alat.kalibrasiLewat && saksi.trim().length >= 3, onSelesai = {
-            pengirim.kirim("uji", "Uji ${t.nama}", buildJsonObject {
-                put("templateId", t.id); put("siteId", site.id); put("alatKode", alat!!.kode); put("saksi", saksi.trim())
-                put("nilai", JsonObject(t.kolom.associate { k ->
-                    if (k.masukan != null) return@associate k.kode to JsonObject(k.masukan.associate { m ->
-                        val v = nilai[kunciMasukan(k, m)].orEmpty()
-                        m.kode to (if (m.pilihan != null) JsonPrimitive(v) else JsonPrimitive(angka(v)))
-                    })
-                    val v = nilai[k.kode]!!
-                    k.kode to (if (k.jenis == "pilihan") JsonPrimitive(v) else JsonPrimitive(v.replace(',', '.').toDouble()))
+    val penilaian = t?.kolom.orEmpty().map { it to if (it.masukan != null) nilaiHitung(it, nilai) else nilaiKolom(it, nilai[it.kode]) }
+    LayarGulir(t?.nama ?: "Pengujian lain", kembali = { jenis = null }, subjudul = lokasi.firstOrNull { it.id == siteId }?.nama, bawah = {
+        TeksGalat(pindaian.galat ?: pengirim.galat)
+        TombolUtama("Kirim laporan uji", aktif = pindaian.daftar.isNotEmpty() && !pindaian.sibuk && lulus != null && (t != null || judul.trim().length >= 3) && !pengirim.memuat, onClick = {
+            pengirim.kirim("uji", "Laporan uji ${t?.nama ?: judul.trim()}", buildJsonObject {
+                put("siteId", siteId); put("tanggal", tanggal); put("lulus", lulus == "ya")
+                if (t != null) put("templateId", t.id) else put("judul", judul.trim())
+                if (alat != null) put("alatKode", alat.kode)
+                if (catatan.isNotBlank()) put("catatan", catatan.trim())
+                put("nilai", JsonObject(penilaian.filter { it.second.terisi }.associate { (k, _) ->
+                    k.kode to (k.masukan?.let { isi ->
+                        JsonObject(isi.associate { m ->
+                            val v = nilai[kunciMasukan(k, m)].orEmpty()
+                            m.kode to (if (m.pilihan != null) JsonPrimitive(v) else JsonPrimitive(angka(v)))
+                        })
+                    } ?: if (k.jenis == "pilihan") JsonPrimitive(nilai[k.kode]) else JsonPrimitive(angka(nilai[k.kode])))
                 }))
-            })
+            }, fotoDaftar = mapOf("halaman" to pindaian.daftar), folder = "uji")
         })
     }) {
-        when {
-            alat == null && alatKode != null -> Pesan("Kode $alatKode tidak dikenal.", Nada.BAHAYA)
-            alat == null -> Text("Pindai QR alat ukur atau pilih alat yang sedang Anda pegang.", style = MaterialTheme.typography.bodyMedium, color = Warna.TeksRedup)
-            alat.kalibrasiLewat -> Pesan("${alat.nama} lewat kalibrasi (${Waktu.tanggal(alat.kalibrasiSampai)}). Hasil uji tidak sah.", Nada.BAHAYA)
-            else -> Pesan("${alat.nama}, kalibrasi berlaku sampai ${Waktu.tanggal(alat.kalibrasiSampai)}", Nada.AMAN)
-        }
-        val lain = b.alat.filter { it.dipegangSaya && it.kode != alatKode }
-        if (lain.isNotEmpty()) DaftarPilih(lain.map { it.kode to it.nama }, null, { alatKode = it })
-        TombolKedua(if (alat == null) "Pindai QR alat" else "Ganti alat", ikon = Icons.Outlined.QrCodeScanner, onClick = { pindai = true })
-        val saring = { x: String -> x.filter { c -> c.isDigit() || c == ',' || c == '.' || c == '-' } }
-        penilaian.forEach { (k, n) ->
-            Kartu {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(k.label, style = MaterialTheme.typography.titleMedium, color = Warna.Teks, modifier = Modifier.weight(1f))
-                    if (n.terisi) Lencana(if (n.lulus) "Lulus" else "Tidak lulus", if (n.lulus) Nada.AMAN else Nada.BAHAYA)
-                }
-                Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val masukan = k.masukan
-                    if (masukan != null) {
-                        masukan.filter { it.pilihan != null }.forEach { m ->
-                            Text(m.label, style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar)
-                            DaftarPilih(m.pilihan!!.map { it to it }, nilai[kunciMasukan(k, m)], { nilai[kunciMasukan(k, m)] = it })
-                        }
-                        masukan.filter { it.pilihan == null }.forEach { m ->
-                            Isian(nilai[kunciMasukan(k, m)] ?: "", { nilai[kunciMasukan(k, m)] = saring(it) }, m.label, papanKetik = KeyboardType.Decimal, akhiran = m.satuan)
-                        }
-                    } else if (k.jenis == "pilihan") {
-                        DaftarPilih((k.pilihan ?: emptyList()).map { it to it }, nilai[k.kode], { nilai[k.kode] = it })
-                    } else {
-                        Isian(
-                            nilai[k.kode] ?: "", { nilai[k.kode] = saring(it) },
-                            if (k.jenis == "rasio") "Terukur, nominal ${fAngka.format(k.nominal ?: 0.0)}" else "Hasil ukur",
-                            papanKetik = KeyboardType.Decimal, akhiran = k.satuan,
-                        )
+        if (lokasi.size > 1) DaftarPilih(lokasi.map { it.id to it.nama }, siteId, { siteId = it })
+        Text("Pindai semua lembar asli yang sudah ditandatangani.", style = MaterialTheme.typography.bodyMedium, color = Warna.TeksRedup)
+        PemilihHalaman(pindaian, aktif = !pengirim.memuat)
+        if (t == null) Isian(judul, { judul = it.take(160) }, "Nama pengujian", petunjuk = "Contoh: uji tahanan isolasi kabel 20 kV")
+        IsianTanggal(tanggal, { tanggal = minOf(it, java.time.LocalDate.now().toString()) }, "Tanggal uji")
+        Text("Kesimpulan di lembar", style = MaterialTheme.typography.bodyMedium, color = Warna.TeksRedup)
+        DaftarPilih(listOf("ya" to "Lulus", "tidak" to "Perlu tindak lanjut"), lulus, { lulus = it })
+        Isian(catatan, { catatan = it.take(2000) }, "Catatan (opsional)", baris = 2)
+
+        if (t != null && !isiAngka) TombolKedua("Salin angka sesuai template (opsional)", onClick = { isiAngka = true })
+        if (t != null && isiAngka) {
+            JudulBagian("Angka pengukuran")
+            Text("Salin dari lembar. Yang tidak ada boleh dikosongkan.", style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar)
+            if (alat?.kalibrasiLewat == true) Pesan("${alat.nama} lewat kalibrasi ${Waktu.tanggal(alat.kalibrasiSampai)}. Pastikan masih berlaku pada tanggal uji.", Nada.WASPADA)
+            if (alat == null && alatKode != null) Pesan("Kode $alatKode tidak dikenal.", Nada.BAHAYA)
+            if (alat != null) BarisInfo("Alat ukur", alat.nama)
+            TombolKedua(if (alat == null) "Pindai QR alat ukur" else "Ganti alat", ikon = Icons.Outlined.QrCodeScanner, onClick = { pindai = true })
+            val saring = { x: String -> x.filter { c -> c.isDigit() || c == ',' || c == '.' || c == '-' } }
+            penilaian.forEach { (k, n) ->
+                Kartu {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(k.label, style = MaterialTheme.typography.titleMedium, color = Warna.Teks, modifier = Modifier.weight(1f))
+                        if (n.terisi) Lencana(if (n.lulus) "Lulus" else "Tidak lulus", if (n.lulus) Nada.AMAN else Nada.BAHAYA)
                     }
+                    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val masukan = k.masukan
+                        if (masukan != null) {
+                            masukan.filter { it.pilihan != null }.forEach { m ->
+                                Text(m.label, style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar)
+                                DaftarPilih(m.pilihan!!.map { it to it }, nilai[kunciMasukan(k, m)], { nilai[kunciMasukan(k, m)] = it })
+                            }
+                            masukan.filter { it.pilihan == null }.forEach { m ->
+                                Isian(nilai[kunciMasukan(k, m)] ?: "", { nilai[kunciMasukan(k, m)] = saring(it) }, m.label, papanKetik = KeyboardType.Decimal, akhiran = m.satuan)
+                            }
+                        } else if (k.jenis == "pilihan") {
+                            DaftarPilih((k.pilihan ?: emptyList()).map { it to it }, nilai[k.kode], { nilai[k.kode] = it })
+                        } else {
+                            Isian(
+                                nilai[k.kode] ?: "", { nilai[k.kode] = saring(it) },
+                                if (k.jenis == "rasio") "Terukur, nominal ${fAngka.format(k.nominal ?: 0.0)}" else "Hasil ukur",
+                                papanKetik = KeyboardType.Decimal, akhiran = k.satuan,
+                            )
+                        }
+                    }
+                    val keterangan = n.terisi || (n.keterangan != "Belum diisi")
+                    if (keterangan) Text(n.keterangan, style = MaterialTheme.typography.bodySmall, color = if (n.lulus) Warna.TeksSamar else Warna.Bahaya)
                 }
-                val keterangan = n.terisi || (n.keterangan != "Belum diisi")
-                if (keterangan) Text(n.keterangan, style = MaterialTheme.typography.bodySmall, color = if (n.lulus) Warna.TeksSamar else Warna.Bahaya)
             }
         }
-        Isian(saksi, { saksi = it }, "Nama saksi dari klien")
     }
 }
 

@@ -878,7 +878,7 @@ export const ATURAN: Record<JenisKelola, Aturan> = {
     isian: [],
     dipakai: terpakai(
       "Site ini sudah punya catatan (penugasan, absen, laporan, atau K3), jadi tidak bisa dihapus.",
-      ["assignments", "site_id"], ["attendance", "site_id"], ["absen_manual", "site_id"], ["team_attendance_batches", "site_id"], ["daily_reports", "site_id"], ["timesheets", "site_id"],
+      ["assignments", "site_id"], ["attendance", "site_id"], ["absen_manual", "site_id"], ["team_attendance_batches", "site_id"], ["daily_reports", "site_id"], ["timesheets", "site_id"], ["timesheet_berkas", "site_id"], ["jadwal_ubah", "site_tujuan_id"],
       ["dana_operasional", "site_id"], ["fit_to_work_checks", "site_id"], ["incidents", "site_id"], ["inspections", "site_id"], ["toolbox_meetings", "site_id"], ["work_permits", "site_id"],
       ["outage_windows", "site_id"], ["sos_events", "site_id"], ["material_requests", "site_id"], ["test_records", "site_id"], ["payroll_line_sites", "site_id"], ["location_anomalies", "site_id"], ["tarif_site", "site_id"],
     ),
@@ -894,12 +894,40 @@ export const ATURAN: Record<JenisKelola, Aturan> = {
       ...terpakai("Cabut dulu peran atau tautan proyeknya.", ["user_roles", "employee_id"]),
       ...terpakai(
         "Orang ini sudah punya riwayat kerja. Nonaktifkan saja.",
-        ["assignments", "employee_id"], ["attendance", "employee_id"], ["lokasi_baru", "employee_id"], ["absen_manual", "employee_id"], ["daily_reports", "employee_id"], ["requests", "employee_id"], ["reimbursements", "employee_id"],
+        ["assignments", "employee_id"], ["attendance", "employee_id"], ["lokasi_baru", "employee_id"], ["absen_manual", "employee_id"], ["daily_reports", "employee_id"], ["requests", "employee_id"], ["jadwal_ubah", "employee_id"], ["timesheet_berkas", "dibuat_oleh"], ["reimbursements", "employee_id"],
         ["payroll_lines", "employee_id"], ["hak_gaji", "employee_id"], ["gaji_awal", "employee_id"], ["salary_components", "employee_id"], ["kasbon", "employee_id"], ["certificates", "employee_id"], ["trainings", "employee_id"], ["performance_reviews", "employee_id"], ["surat_karyawan", "employee_id"],
         ["incidents", "pelapor_id"], ["toolbox_meetings", "pemimpin_id"], ["inspections", "petugas_id"], ["work_permits", "pemasang_id"], ["dana_operasional", "diajukan_oleh"],
         ["equipment_assets", "dipegang_oleh"], ["equipment_handovers", "employee_id"], ["vehicles", "dipegang_oleh"], ["vehicle_logs", "employee_id"],
       ),
     ],
+  },
+  laporan_uji: {
+    tabel: "test_records",
+    sebutan: "Laporan uji",
+    peran: ["pm", "site_lead", "direktur"],
+    lingkup: "project_id",
+    judul: (r) => String(r.judul),
+    isian: [
+      { nama: "judul", label: "Nama pengujian", wajib: true, lebar: "penuh" },
+      { nama: "tanggal", label: "Tanggal uji", tipe: "tanggal", wajib: true },
+      { nama: "catatan", label: "Catatan", tipe: "panjang", lebar: "penuh" },
+    ],
+    sesudahHapus: async (ctx, r) => {
+      const berkas = (Array.isArray(r.halaman) ? r.halaman : []) as string[];
+      if (berkas.length) await ctx.admin.storage.from("fieldops-media").remove(berkas);
+    },
+  },
+  timesheet_berkas: {
+    tabel: "timesheet_berkas",
+    sebutan: "Timesheet",
+    peran: ["pm", "site_lead", "direktur"],
+    lingkup: "site_id",
+    judul: (r) => `Timesheet ${String(r.created_at).slice(0, 10)}`,
+    isian: [],
+    sesudahHapus: async (ctx, r) => {
+      const berkas = (Array.isArray(r.berkas) ? r.berkas : []) as string[];
+      if (berkas.length) await ctx.admin.storage.from("fieldops-media").remove(berkas);
+    },
   },
   timesheet: {
     tabel: "timesheets",

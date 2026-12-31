@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { zTanggal } from "@/lib/tanggal-sah";
 import { ambilBinding } from "@/lib/cloudflare/env";
 import { bacaKonteks, galatDb, GalatApi, punyaPeranGlobal, tangani, wajibInternal, wajibPeran } from "@/lib/server/konteks";
+import { simpanUji } from "@/lib/server/aksi-hp";
+import { simpanTimesheet } from "@/lib/server/timesheet-berkas";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +37,16 @@ const SKEMA = z.discriminatedUnion("tujuan", [
     judul: z.string().trim().min(2).max(200),
     tampilKlien: z.enum(["ya", ""]).optional(),
   }),
+  z.object({ tujuan: z.literal("timesheet"), siteId: z.guid() }),
+  z.object({
+    tujuan: z.literal("uji"),
+    siteId: z.guid(),
+    templateId: z.union([z.guid(), z.literal("")]),
+    judul: z.string().trim().min(3).max(160).optional(),
+    tanggal: zTanggal,
+    lulus: z.enum(["ya", "tidak"]),
+    catatan: z.string().trim().max(2000).optional(),
+  }),
   z.object({ tujuan: z.literal("jaminan"), id: z.guid() }),
   z.object({ tujuan: z.literal("foto-proyek"), id: z.guid() }),
   z.object({ tujuan: z.literal("investor-perjanjian"), id: z.guid() }),
@@ -44,6 +57,8 @@ const SKEMA = z.discriminatedUnion("tujuan", [
 /**
  * POST multipart /api/kantor/unggah — unggah berkas PDF/JPG/PNG (maks 15 MB) untuk:
  * - tujuan=dokproyek: dokumen proyek (as-built, gambar, manual) yang bisa tampil di Portal Klien;
+ * - tujuan=timesheet: timesheet klien, isinya dibaca otomatis;
+ * - tujuan=uji: lembar hasil uji yang sudah ditandatangani;
  * - tujuan=foto-proyek: foto proyek di Panel Kantor (JPG/PNG, paling banyak 12);
  * - tujuan=jaminan: salinan bank garansi / polis asuransi;
  * - tujuan=investor-…: perjanjian, bukti setoran, dan bukti transfer bagi hasil (hanya finance dan direktur global).
@@ -56,8 +71,14 @@ export const POST = tangani(async (req: Request) => {
   const p = SKEMA.safeParse(Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string")));
   if (!p.success) throw new GalatApi(422, "Isian belum lengkap.", "data_tidak_valid");
   const d = p.data;
+  let lokasi: { id: string; nama: string; project_id: string } | null = null;
   if (d.tujuan === "dokproyek") wajibPeran(ctx, ["pm", "site_lead", "direktur"], d.projectId);
-  else if (d.tujuan === "foto-proyek") {
+  else if (d.tujuan === "timesheet" || d.tujuan === "uji") {
+    const { data: s } = await ctx.admin.from("sites").select("id, nama, project_id").eq("id", d.siteId).maybeSingle();
+    if (!s) throw new GalatApi(404, "Lokasi tidak ditemukan.", "tidak_ada");
+    wajibPeran(ctx, ["pm", "site_lead", "direktur"], s.project_id as string);
+    lokasi = { id: s.id as string, nama: s.nama as string, project_id: s.project_id as string };
+  } else if (d.tujuan === "foto-proyek") {
     wajibPeran(ctx, ["pm", "site_lead", "direktur"], d.id);
     const { data: ada } = await ctx.admin.from("projects").select("id, foto").eq("id", d.id).maybeSingle();
     if (!ada) throw new GalatApi(404, "Proyek tidak ditemukan.", "tidak_ada");
@@ -85,6 +106,19 @@ export const POST = tangani(async (req: Request) => {
   const { error: eUp } = await ctx.admin.storage.from("fieldops-media").upload(path, isi, { contentType: berkas.type });
   if (eUp) throw new GalatApi(500, "Berkas gagal diunggah.", "simpan_gagal");
 
+  if (d.tujuan === "timesheet") {
+    const t = await simpanTimesheet(ctx, { siteId: d.siteId, berkas: [path] });
+    return NextResponse.json({ ok: true, id: t.id });
+  }
+  if (d.tujuan === "uji") {
+    try {
+      const t = await simpanUji(ctx, lokasi!, { templateId: d.templateId || undefined, judul: d.judul, tanggal: d.tanggal, lulus: d.lulus === "ya", catatan: d.catatan, halaman: [path], nilai: {} });
+      return NextResponse.json({ ok: true, id: t.id });
+    } catch (e) {
+      await ctx.admin.storage.from("fieldops-media").remove([path]);
+      throw e;
+    }
+  }
   if (d.tujuan === "dokproyek") {
     const { data, error } = await ctx.admin
       .from("project_documents")
