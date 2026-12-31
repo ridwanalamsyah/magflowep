@@ -3,7 +3,7 @@ import { BerkasMesin } from "@/components/kantor/berkas-mesin";
 import { Bagian, Kosong, Lencana, Sel, Sub, Tabel } from "@/components/kantor/ui";
 import { ambilBinding } from "@/lib/cloudflare/env";
 import { formatJam, formatTanggalPendek, type ZonaWaktu } from "@/lib/format";
-import { ALAMAT_MESIN, hariKerja, mesinTerhubung } from "@/lib/mesin-absen";
+import { ALAMAT_MESIN, dariLaptop, hariKerja, mesinTerhubung, tandaMesin } from "@/lib/mesin-absen";
 import type { Konteks } from "@/lib/server/konteks";
 
 const jam = (iso: string, zona: string | null) => formatJam(iso, (zona ?? "Asia/Jakarta") as ZonaWaktu);
@@ -60,27 +60,27 @@ export async function MesinSidikJari({ ctx }: { ctx: Konteks }) {
   return (
     <div className="space-y-5">
       {baru.map((m) => (
-        <Bagian key={m.id} judul="Mesin baru terhubung" keterangan={`Nomor seri ${m.sn}. Cocokkan dengan stiker di belakang mesin, lalu pilih lokasinya.`}>
-          <FormAksi aksi="mesin_simpan" tetap={{ id: m.id }} tombol="Pakai mesin ini" berhasil="Mesin siap dipakai" isian={isianMesin} />
+        <Bagian key={m.id} judul={dariLaptop(m.sn) ? "Laptop baru terhubung" : "Mesin baru terhubung"} keterangan={dariLaptop(m.sn) ? `Kode ${m.sn.split("-")[1]}. Cocokkan dengan kode di layar laptop, lalu pilih lokasinya.` : `Nomor seri ${m.sn}. Cocokkan dengan stiker di belakang mesin, lalu pilih lokasinya.`}>
+          <FormAksi aksi="mesin_simpan" tetap={{ id: m.id }} tombol={dariLaptop(m.sn) ? "Pakai laptop ini" : "Pakai mesin ini"} berhasil="Siap dipakai" isian={isianMesin} />
           <div className="mt-3">
-            <TombolAksi aksi="mesin_lepas" payload={{ id: m.id }} label="Bukan mesin kami" />
+            <TombolAksi aksi="mesin_lepas" payload={{ id: m.id }} label="Bukan milik kami" />
           </div>
         </Bagian>
       ))}
 
-      <Bagian judul="Mesin" rapat={dipakai.length > 0}>
+      <Bagian judul="Mesin dan laptop" rapat={dipakai.length > 0}>
         {dipakai.length === 0 ? (
-          <Kosong>Belum ada mesin. Ikuti cara menyambungkan di bawah.</Kosong>
+          <Kosong>Belum ada mesin. Pakai laptop atau sambungkan mesin, caranya di bawah.</Kosong>
         ) : (
           <div className="px-5">
-            <Tabel kepala={["Mesin", "Sambungan", "Absen hari ini", ""]} ringkas={1}>
+            <Tabel kepala={["Nama", "Sambungan", "Absen hari ini", ""]} ringkas={1}>
               {dipakai.map((m) => {
                 const sambung = mesinTerhubung(m.terakhir);
                 return (
                   <tr key={m.id}>
                     <Sel>
                       <span className="font-medium text-teks">{m.nama}</span>
-                      <Sub>{m.lokasi ?? "Belum ada lokasi"} · {m.sn}</Sub>
+                      <Sub>{m.lokasi ?? "Belum ada lokasi"} · {tandaMesin(m.sn)}</Sub>
                     </Sel>
                     <Sel>
                       {m.status === "mati" ? <Lencana>Dimatikan</Lencana> : sambung ? <Lencana nada="baik">Terhubung</Lencana> : <Lencana nada="peringatan">{m.terakhir ? "Terputus" : "Belum tersambung"}</Lencana>}
@@ -92,7 +92,8 @@ export async function MesinSidikJari({ ctx }: { ctx: Konteks }) {
                     <Sel>{m.hari_ini} orang</Sel>
                     <Sel kanan>
                       <span className="inline-flex flex-wrap items-center justify-end gap-2">
-                        {m.status === "aktif" && <BerkasMesin id={m.id} />}
+                        {m.status === "aktif" && !dariLaptop(m.sn) && <BerkasMesin id={m.id} />}
+                        {m.status === "aktif" && <TombolAksi aksi="mesin_nama_ulang" payload={{ id: m.id }} label="Kirim ulang nama" />}
                         <TombolAksi aksi="mesin_status" payload={{ id: m.id, aktif: m.status !== "aktif" }} label={m.status === "aktif" ? "Matikan" : "Nyalakan"} tahan={m.status === "aktif"} />
                         {!m.terpakai && <TombolAksi aksi="mesin_lepas" payload={{ id: m.id }} label="Hapus" varian="bahaya" tahan />}
                       </span>
@@ -147,6 +148,20 @@ export async function MesinSidikJari({ ctx }: { ctx: Konteks }) {
             <FormAksi aksi="mesin_nomor" tombol="Beri nomor" berhasil="Nomor dibuat dan namanya dikirim ke mesin" isian={[{ nama: "employeeId", label: "Karyawan lain yang juga absen di mesin", tipe: "pilih", wajib: true, opsi: opsiOrang }]} />
           </div>
         )}
+      </Bagian>
+
+      <Bagian judul="Pakai laptop" keterangan="Untuk alat sidik jari kecil yang dicolok ke USB, yaitu ZKTeco ZK9500 atau Live10R.">
+        <ol className="list-decimal space-y-2 pl-5 text-isi text-teks">
+          <li>Pasang driver alatnya di laptop Windows. Buka berkas unduhannya, lalu jalankan setup.exe. Di Windows 10, berkasnya dibuka dengan 7-Zip.</li>
+          <li>Buka program Absen Magflow, lalu colokkan alatnya.</li>
+          <li>Laptopnya muncul sendiri di halaman ini. Cocokkan kodenya, lalu pilih lokasinya.</li>
+          <li>Di laptop, tekan Daftarkan jari, pilih namanya, lalu tempelkan jarinya tiga kali.</li>
+        </ol>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <a href="/unduh/AbsenMagflow.exe" download className="tombol tombol-utama">Unduh Absen Magflow</a>
+          <a href="/unduh/driver-sidik-jari" className="tombol tombol-kedua">Unduh driver alat</a>
+        </div>
+        <p className="mt-3 text-label text-samar">Sidik jari hanya disimpan di laptop itu, tidak dikirim ke panel.</p>
       </Bagian>
 
       <Bagian judul="Cara menyambungkan mesin">

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bacaPindai, hariKerja, hpKosong, hpTampil, masukPulang, mesinTerhubung, namaDiMesin } from "../lib/mesin-absen.ts";
+import { bacaPindai, dariLaptop, hariKerja, hpKosong, hpTampil, masukPulang, mesinTerhubung, namaDiMesin, tandaMesin } from "../lib/mesin-absen.ts";
 
 test("kiriman langsung dan berkas USB dibaca sama", () => {
   const langsung = bacaPindai("7\t2026-12-31 07:01:09\t0\t1\t0\t0\r\n12\t2026-12-31 07:02:00\t0\t1\n");
@@ -42,4 +42,15 @@ test("pekerja tanpa HP tidak menampilkan penandanya", () => {
   assert.equal(hpTampil("+62812"), "+62812");
   assert.equal(mesinTerhubung(new Date().toISOString()), true);
   assert.equal(mesinTerhubung(null), false);
+});
+
+test("laptop absen dikenali dari nomornya dan yang tampil cukup kodenya", () => {
+  const sn = "LAPTOP-GUEMDY-ABCDEFGHJKLMNPQRSTUVWXYZ";
+  assert.equal(sn.length <= 40, true);
+  assert.equal(dariLaptop(sn), true);
+  assert.equal(tandaMesin(sn), "Laptop, kode GUEMDY");
+  for (const x of ["CKJF202260001", "LAPTOP-GUEMDY", "LAPTOP-guemdy-ABCDEFGHJKLMNPQRSTUVWXYZ"]) {
+    assert.equal(dariLaptop(x), false);
+    assert.equal(tandaMesin(x), x);
+  }
 });

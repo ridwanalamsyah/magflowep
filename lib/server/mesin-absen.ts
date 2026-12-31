@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { hitungLemburJam } from "@/lib/kontrak/hp";
-import { bacaPindai, hariKerja, masukPulang, namaDiMesin, type Pindai } from "@/lib/mesin-absen";
+import { bacaPindai, dariLaptop, hariKerja, masukPulang, namaDiMesin, type Pindai } from "@/lib/mesin-absen";
 
 /**
  * Penghubung mesin sidik jari (cara kirim "ADMS" / "Cloud Server" yang dipakai ZKTeco, Solution, dan sejenisnya).
@@ -8,7 +8,7 @@ import { bacaPindai, hariKerja, masukPulang, namaDiMesin, type Pindai } from "@/
  */
 
 type Db = D1Database;
-type Mesin = { id: string; sn: string; site_id: string | null; status: string; stempel: string; terakhir: string | null; catatan: string | null; zona: string | null };
+type Mesin = { id: string; sn: string; site_id: string | null; status: string; stempel: string; terakhir: string | null; catatan: string | null; zona: string | null; lokasi: string | null };
 
 const JAM_ZONA: Record<string, number> = { "Asia/Jakarta": 7, "Asia/Makassar": 8, "Asia/Jayapura": 9 };
 const jamZona = (z: string | null) => JAM_ZONA[z ?? ""] ?? 7;
@@ -20,7 +20,7 @@ const BATAS_ISI = 2 * 1024 * 1024;
 const teks = (isi: string, status = 200) => new Response(isi, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 
 const muatMesin = (db: Db, kolom: "sn" | "id", nilai: string) =>
-  db.prepare(`SELECT m.id, m.sn, m.site_id, m.status, m.stempel, m.terakhir, m.catatan, s.zona_waktu AS zona FROM mesin_absen m LEFT JOIN sites s ON s.id = m.site_id WHERE m.${kolom} = ?`).bind(nilai).first<Mesin>();
+  db.prepare(`SELECT m.id, m.sn, m.site_id, m.status, m.stempel, m.terakhir, m.catatan, s.zona_waktu AS zona, s.nama AS lokasi FROM mesin_absen m LEFT JOIN sites s ON s.id = m.site_id WHERE m.${kolom} = ?`).bind(nilai).first<Mesin>();
 
 /** Semua permintaan ke /iclock/*. */
 export async function layaniMesin(req: Request, db: Db): Promise<Response> {
@@ -48,7 +48,9 @@ export async function layaniMesin(req: Request, db: Db): Promise<Response> {
     return teks(
       [
         `GET OPTION FROM: ${m.sn}`, `Stamp=${m.stempel}`, `ATTLOGStamp=${m.stempel}`, "OpStamp=9999", "OPERLOGStamp=9999", "PhotoStamp=9999", "ATTPHOTOStamp=9999", "ErrorDelay=60", "Delay=60",
-        "TransTimes=00:00;12:00", "TransInterval=1", "TransFlag=1000000000", `TimeZone=${jamZona(m.zona)}`, "Realtime=1", "Encrypt=0", "",
+        "TransTimes=00:00;12:00", "TransInterval=1", "TransFlag=1000000000", `TimeZone=${jamZona(m.zona)}`, "Realtime=1", "Encrypt=0",
+        // Program Absen Magflow di laptop menampilkan lokasi dan keadaannya; mesin biasa tidak dikirimi baris tambahan.
+        ...(dariLaptop(m.sn) ? [`Status=${aktif ? "aktif" : m.status}`, `Lokasi=${(m.lokasi ?? "").replace(/\s+/g, " ")}`] : []), "",
       ].join("\r\n"),
     );
   }
@@ -203,7 +205,7 @@ async function perintah(db: Db, mesinId: string, nomor: number, isi: string) {
 
 /** Nomor bebas berikutnya; nomor yang sudah pernah dipakai di mesin tidak diberikan ke orang lain. */
 export async function nomorBerikut(db: Db): Promise<number> {
-  const r = await db.prepare("SELECT max(coalesce((SELECT max(nomor_mesin) FROM employees), 0), coalesce((SELECT max(nomor) FROM mesin_absen_log WHERE nomor < 60000), 0)) AS n").first<{ n: number }>();
+  const r = await db.prepare("SELECT max(coalesce((SELECT max(nomor_mesin) FROM employees), 0), coalesce((SELECT max(nomor) FROM mesin_absen_log WHERE nomor < 60000), 0), coalesce((SELECT max(nomor) FROM mesin_perintah), 0)) AS n").first<{ n: number }>();
   return Number(r?.n ?? 0) + 1;
 }
 

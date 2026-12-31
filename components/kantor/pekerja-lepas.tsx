@@ -70,7 +70,7 @@ export function PekerjaLepas({ lokasi, label = "Tambah pekerja lepas" }: { lokas
     <>
       <button type="button" onClick={mulai} className="tombol tombol-utama !min-h-9 !px-3.5 text-label whitespace-nowrap">{label}</button>
       {buka && (
-        <Lembar judul={hasil ? "Tinggal daftarkan jarinya" : "Pekerja lepas"} ket={hasil ? "Buka menu Pengguna di mesin, cari nomornya, lalu tempelkan jari orangnya." : "Tidak perlu nomor HP. Absennya lewat mesin sidik jari."} tutup={tutup}>
+        <Lembar judul={hasil ? "Tinggal daftarkan jarinya" : "Pekerja lepas"} ket={hasil ? "Cari nomor atau namanya di mesin atau laptop absen, lalu tempelkan jarinya." : "Tidak perlu nomor HP. Absennya lewat mesin sidik jari."} tutup={tutup}>
           {hasil ? (
             <div className="space-y-4">
               <ul className="divide-y divide-garis">

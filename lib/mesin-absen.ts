@@ -61,3 +61,7 @@ export const ALAMAT_MESIN = { server: "magflow.ridwanalamsyah122.workers.dev", p
 
 /** Mesin yang tidak melapor selama ini dianggap terputus. */
 export const mesinTerhubung = (terakhir: string | null, kini = Date.now()) => Boolean(terakhir && kini - Date.parse(terakhir) < 15 * 60_000);
+
+/** Laptop dengan program Absen Magflow memperkenalkan diri dengan nomor "LAPTOP-<kode>-<acak>". Yang tampil di panel cukup kodenya. */
+export const dariLaptop = (sn: string) => /^LAPTOP-[A-Z2-9]{6}-[A-Z2-9]{24}$/.test(sn);
+export const tandaMesin = (sn: string) => (dariLaptop(sn) ? `Laptop, kode ${sn.split("-")[1]}` : sn);
