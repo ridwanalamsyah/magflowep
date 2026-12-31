@@ -73,6 +73,14 @@ export function namaDariTautan(u: URL): string | null {
   }
 }
 
+/** Bagian alamat yang makin umum: "Gardu Induk Cikarang" menjadi "Induk Cikarang", lalu "Cikarang". */
+export function daerahDari(q: string): string[] {
+  const potong = q.split(",").map((x) => x.trim()).filter(Boolean);
+  const kata = potong.at(-1)!.split(/\s+/);
+  const calon = potong.length > 1 ? [potong.slice(1).join(", "), potong.at(-1)!] : [kata.slice(-2).join(" "), kata.at(-1)!];
+  return [...new Set(calon)].filter((x) => x !== q.trim() && /[a-z]{4,}/i.test(x));
+}
+
 /**
  * Zona waktu dari titik. Batasnya mengikuti batas provinsi secara garis besar: WITA mulai dari Bali, Kalimantan
  * Selatan, dan Kalimantan Timur; WIT mulai dari Maluku. Bisa diganti di form bila lokasinya tepat di perbatasan.

@@ -6,6 +6,7 @@ import { ambilTautan, tautanPeta, type TitikPeta } from "@/lib/tempat";
 interface Tempat extends TitikPeta {
   nama: string;
   tepat: boolean;
+  perkiraan?: boolean;
 }
 
 const UBIN = 256;
@@ -131,7 +132,8 @@ export function PilihTitik({ nilai, ubah, radius }: { nilai: string; ubah: (v: s
     const d = (await res?.json().catch(() => null)) as { tempat?: Tempat[]; galat?: string } | null;
     setSibuk(null);
     if (!res?.ok || !d?.tempat) return setGalat(d?.galat ?? "Sambungan terputus. Coba lagi.");
-    if (!d.tempat.length) return setGalat("Alamat tidak ditemukan. Coba nama jalan atau kecamatannya saja, atau tempel tautan Google Maps.");
+    if (!d.tempat.length) return setGalat("Alamat tidak ditemukan. Coba nama jalan atau kecamatannya saja, tempel tautan Google Maps, atau pilih di peta.");
+    if (d.tempat[0].perkiraan) setGalat("Tempat persisnya tidak ada di peta. Pilih daerahnya, lalu geser peta ke tempatnya.");
     if (d.tempat.length === 1) pilih(d.tempat[0]);
     else setHasil(d.tempat);
   }

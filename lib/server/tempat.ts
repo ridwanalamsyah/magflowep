@@ -1,13 +1,15 @@
 import { GalatApi } from "@/lib/server/konteks";
-import { ambilTautan, bacaTitik, diIndonesia, namaDariTautan, tautanGoogle, type TitikPeta } from "@/lib/tempat";
+import { ambilTautan, bacaTitik, daerahDari, diIndonesia, namaDariTautan, tautanGoogle, type TitikPeta } from "@/lib/tempat";
 
 export interface Tempat extends TitikPeta {
   nama: string;
   /** Titiknya persis dari tautan atau angka yang ditempel, bukan hasil pencarian alamat. */
   tepat: boolean;
+  /** Tempat yang dicari tidak ditemukan; ini daerah di sekitarnya. */
+  perkiraan?: boolean;
 }
 
-const BATAS = 6_000;
+const BATAS = 5_000;
 const KEPALA = { "user-agent": "panel-kantor/1.0", "accept-language": "id" };
 
 /** Mengikuti tautan pendek Google sampai alamat lengkapnya. Setiap lompatan harus tetap di layanan peta Google. */
@@ -37,6 +39,9 @@ async function bukaTautan(awal: URL): Promise<{ titik: TitikPeta | null; nama: s
   return { titik: null, nama };
 }
 
+/** Sambungan yang putus sesaat dicoba sekali lagi. */
+const cobaDua = async <T>(f: () => Promise<T>): Promise<T> => f().catch(async () => (await new Promise((r) => setTimeout(r, 400)), f()));
+
 const rapikan = (d: Tempat[]) => d.filter((t) => t.nama && diIndonesia(t)).slice(0, 5);
 
 async function cariNominatim(q: string): Promise<Tempat[]> {
@@ -47,7 +52,7 @@ async function cariNominatim(q: string): Promise<Tempat[]> {
 }
 
 async function cariPhoton(q: string): Promise<Tempat[]> {
-  const res = await fetch(`https://photon.komoot.io/api/?${new URLSearchParams({ q, limit: "5", bbox: "94,-11,141.5,6.5" })}`, { headers: KEPALA, signal: AbortSignal.timeout(BATAS) });
+  const res = await fetch(`https://photon.komoot.io/api/?${new URLSearchParams({ q, limit: "5", bbox: "94,-11,141.5,6.5" })}`, { headers: KEPALA, signal: AbortSignal.timeout(3_000) });
   if (!res.ok) throw new Error(`Pencarian alamat cadangan ${res.status}`);
   const d = (await res.json()) as { features?: { geometry?: { coordinates?: number[] }; properties?: Record<string, string> }[] };
   return rapikan(
@@ -73,11 +78,17 @@ export async function cariTempat(teks: string): Promise<Tempat[]> {
     q = h.nama;
   }
   // Dua layanan pencarian; yang kedua dipakai bila yang pertama kosong atau sedang tidak bisa dihubungi.
-  let gagal = 0;
+  let terhubung = false;
   for (const cari of [cariNominatim, cariPhoton]) {
-    const d = await cari(q).catch(() => (gagal++, []));
-    if (d.length) return d;
+    const d = await (cari === cariNominatim ? cobaDua(() => cari(q)) : cari(q)).catch(() => null);
+    terhubung ||= d !== null;
+    if (d?.length) return d;
   }
-  if (gagal === 2) throw new GalatApi(503, "Pencarian alamat sedang tidak bisa dipakai. Tempel tautan Google Maps, atau geser petanya.", "cari_gagal");
+  if (!terhubung) throw new GalatApi(503, "Pencarian alamat sedang tidak bisa dipakai. Tempel tautan Google Maps, atau pilih di peta.", "cari_gagal");
+  // Nama pabrik atau gardu sering tidak ada di peta umum: cari daerahnya, lalu petanya tinggal digeser.
+  for (const daerah of daerahDari(q)) {
+    const d = await cariNominatim(daerah).catch(() => []);
+    if (d.length) return d.map((t) => ({ ...t, perkiraan: true }));
+  }
   return [];
 }

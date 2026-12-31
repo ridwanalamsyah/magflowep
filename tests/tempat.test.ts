@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ambilTautan, bacaTitik, kodeProyekBerikut, namaDariTautan, tautanGoogle, zonaDariTitik } from "../lib/tempat.ts";
+import { ambilTautan, bacaTitik, daerahDari, kodeProyekBerikut, namaDariTautan, tautanGoogle, zonaDariTitik } from "../lib/tempat.ts";
 import { parseMutasiCsv } from "../lib/rekonsiliasi.ts";
 
 test("titik dibaca dari berbagai bentuk tautan dan tulisan", () => {
@@ -33,6 +33,12 @@ test("zona waktu mengikuti kota", () => {
     ["Ternate", 0.79, 127.38, "Jayapura"], ["Ambon", -3.7, 128.18, "Jayapura"], ["Jayapura", -2.53, 140.72, "Jayapura"], ["Sorong", -0.86, 131.25, "Jayapura"],
   ];
   for (const [nama, lat, lng, zona] of kota) assert.equal(zonaDariTitik({ lat, lng }), `Asia/${zona}`, nama);
+});
+
+test("daerah dari nama tempat", () => {
+  assert.deepEqual(daerahDari("Gardu Induk Cikarang"), ["Induk Cikarang", "Cikarang"]);
+  assert.deepEqual(daerahDari("PT Maju, Jl. Raya 5, Cikupa"), ["Jl. Raya 5, Cikupa", "Cikupa"]);
+  assert.deepEqual(daerahDari("Karawang"), []);
 });
 
 test("kode proyek berikutnya", () => {

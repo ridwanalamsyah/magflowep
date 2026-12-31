@@ -115,7 +115,9 @@ fun LayarAbsen(tempatBaru: Boolean = false) {
     val nav = LocalNav.current
     val b = beranda() ?: return
     val zona = b.site?.zonaWaktu ?: b.lokasiBaru.firstOrNull { it.hariIni }?.zonaWaktu
-    val jenis = when {
+    // Dikunci saat dikirim: data hari ini langsung berubah setelahnya, padahal layar suksesnya masih terbuka.
+    var terkirim by remember { mutableStateOf<String?>(null) }
+    val jenis = terkirim ?: when {
         b.absenHariIni.masuk == null -> "masuk"
         b.absenHariIni.pulang == null -> if (tempatBaru) "pindah" else "pulang"
         else -> null
@@ -135,11 +137,11 @@ fun LayarAbsen(tempatBaru: Boolean = false) {
             else -> "Lokasi diambil sekali saat absen untuk memastikan Anda berada di area ${b.site.nama}."
         },
         onBatal = nav::kembali,
-    ) { AlurAbsen(b.site, b.siteTugas, b.lokasiBaru, jenis, b.fitToWorkHariIni, tempatBaru) }
+    ) { AlurAbsen(b.site, b.siteTugas, b.lokasiBaru, jenis, b.fitToWorkHariIni, tempatBaru) { terkirim = jenis } }
 }
 
 @Composable
-private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<LokasiBaru>, jenis: String, sudahFit: Boolean, tempatBaru: Boolean) {
+private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<LokasiBaru>, jenis: String, sudahFit: Boolean, tempatBaru: Boolean, onKirim: () -> Unit) {
     val w = LocalWadah.current
     val nav = LocalNav.current
     val ctx = LocalContext.current
@@ -281,6 +283,7 @@ private fun AlurAbsen(siteAwal: Site?, siteTugas: List<Site>, lokasiBaru: List<L
     fun kirim() {
         val tt = titik ?: return
         jamKirim = w.sesi.waktuSekarang()
+        onKirim()
         pengirim.kirim(
             "absen", if (jenis == "pindah") "Pindah ke ${site.nama}" else "Absen $jenis ${site.nama}",
             buildJsonObject {
