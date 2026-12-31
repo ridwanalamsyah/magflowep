@@ -1,3 +1,4 @@
+import { hpTampil } from "@/lib/mesin-absen";
 import { hitungTerima, KELOMPOK_UMUR, nilaiBaris, type BarisPenawaran, type BarisPesanan } from "@/lib/barang";
 import { muatPiutang } from "@/lib/server/piutang";
 import { muatMutasiStok, muatStok } from "@/lib/server/stok";
@@ -165,7 +166,7 @@ export const EKSPOR: Record<string, DefEkspor> = {
         e.nik as string,
         e.nama as string,
         e.jabatan as string,
-        e.no_hp as string,
+        hpTampil(e.no_hp),
         e.email as string,
         label(L_KONTRAK, e.status_kontrak),
         e.kontrak_sampai as string,

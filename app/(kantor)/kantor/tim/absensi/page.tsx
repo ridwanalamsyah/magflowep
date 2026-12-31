@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Bagian, Kepala, Kosong, Lencana, Sel, Sub, Tab, Tabel, TanpaAkses } from "@/components/kantor/ui";
+import { PekerjaLepas } from "@/components/kantor/pekerja-lepas";
+import { lokasiAktif, MesinSidikJari } from "./mesin";
 import { RekapBulanan } from "./rekap";
 import { formatJam, type ZonaWaktu } from "@/lib/format";
 import { konteksKantor, punya } from "@/lib/server/kantor";
@@ -21,9 +23,19 @@ export default async function Absensi({ searchParams }: { searchParams: Promise<
       item={[
         { id: "harian", label: "Harian", href: "/kantor/tim/absensi" },
         { id: "bulanan", label: "Rekap bulanan", href: "/kantor/tim/absensi?tab=bulanan" },
+        ...(punya(ctx, ["hr", "direktur"]) ? [{ id: "mesin", label: "Sidik jari", href: "/kantor/tim/absensi?tab=mesin" }] : []),
       ]}
     />
   );
+  if (tab === "mesin" && punya(ctx, ["hr", "direktur"])) {
+    return (
+      <>
+        <Kepala judul="Absensi" keterangan="Untuk pekerja yang tidak memakai aplikasi. Cukup menempelkan jari di mesin." aksi={<PekerjaLepas lokasi={await lokasiAktif(ctx)} />} />
+        {navTab("mesin")}
+        <MesinSidikJari ctx={ctx} />
+      </>
+    );
+  }
   if (tab === "bulanan") {
     const bulan = bl && /^\d{4}-\d{2}$/.test(bl) ? bl : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date()).slice(0, 7);
     return (
@@ -41,7 +53,7 @@ export default async function Absensi({ searchParams }: { searchParams: Promise<
   const [{ data: absen }, { data: tugas }, { data: emp }, { data: sites }, { data: tim }, { data: janggal }] = await Promise.all([
     ctx.sb
       .from("attendance")
-      .select("id, employee_id, site_id, jenis, waktu_server, jarak_m, dalam_area, wajah_cocok, skor_wajah, apd_ok, offline, status, foto_url")
+      .select("id, employee_id, site_id, jenis, waktu_server, jarak_m, dalam_area, wajah_cocok, skor_wajah, apd_ok, offline, status, foto_url, mesin_id")
       .gte("waktu_server", `${tanggal}T00:00:00+07:00`)
       .lt("waktu_server", `${geser(1)}T00:00:00+07:00`)
       .order("waktu_server"),
@@ -78,7 +90,7 @@ export default async function Absensi({ searchParams }: { searchParams: Promise<
     const catatan = [
       a.dalam_area === false ? `${Math.round(Number(a.jarak_m ?? 0))} m di luar area` : null,
       a.wajah_cocok === false ? "wajah tidak cocok" : null,
-      a.apd_ok === false ? "APD belum lengkap" : null,
+      a.mesin_id ? "sidik jari" : a.apd_ok === false ? "APD belum lengkap" : null,
       a.offline ? "dikirim saat sinyal kembali" : null,
     ].filter(Boolean);
     const [lb, nd] = STATUS[a.status as keyof typeof STATUS] ?? ["", "netral"];

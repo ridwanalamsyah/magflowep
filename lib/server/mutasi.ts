@@ -18,6 +18,10 @@ import { isiInvoiceVendor, jalankanErp, keluarkanStok, SKEMA_ERP, type AksiErp }
 import { posisiKontrak } from "@/lib/server/kontrak-nilai";
 import { jalankanTagihan, SKEMA_TAGIHAN, type AksiTagihan } from "@/lib/server/aksi-tagihan";
 import { jalankanHak, SKEMA_HAK, type AksiHak } from "@/lib/server/aksi-hak";
+import { ambilBinding } from "@/lib/cloudflare/env";
+import { hpTampil } from "@/lib/mesin-absen";
+import { jalankanAksiMesin, SKEMA_MESIN } from "@/lib/server/aksi-mesin";
+import { hapusDariMesin, titipNama } from "@/lib/server/mesin-absen";
 import { jalankanBuku, SKEMA_BUKU, type AksiBuku } from "@/lib/server/aksi-buku";
 import { hariIniWib, wajibBulanTerbuka } from "@/lib/server/buku";
 import { OPSI_TAGIHAN_VENDOR } from "@/lib/akun";
@@ -185,7 +189,7 @@ export const SKEMA = {
   karyawan_ubah: z.object({
     id: uuid,
     nama: teks(120),
-    noHp: z.string().trim().regex(/^\+?\d{9,15}$/, "Nomor HP tidak valid"),
+    noHp: z.string().trim().regex(/^$|^\+?\d{9,15}$/, "Nomor HP tidak valid").default(""),
     email: z.string().trim().email().max(160).nullable().optional(),
     nik: z.string().trim().max(40).nullable().optional(),
     jabatan: z.string().trim().max(120).nullable().optional(),
@@ -1111,9 +1115,12 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
     case "karyawan_ubah": {
       wajibPeran(ctx, ["hr", "direktur"]);
       const d = data as D<"karyawan_ubah">;
-      const lama = await ambil(ctx, "employees", d.id, "id, jenis, email, no_hp, auth_user_id, sisa_cuti, rekening");
+      const lama = await ambil(ctx, "employees", d.id, "id, nama, jenis, email, no_hp, auth_user_id, sisa_cuti, rekening, nomor_mesin");
+      // Pekerja lepas boleh tidak punya HP; yang sudah punya nomor tidak bisa dikosongkan.
+      const tanpaHp = !d.noHp && !hpTampil(lama.no_hp);
+      if (!d.noHp && !tanpaHp) throw new GalatApi(422, "Isi nomor HP-nya.", "isian_tidak_lengkap");
       if (d.sisaCuti !== undefined && d.sisaCuti !== Number(lama.sisa_cuti ?? 0)) bukanUntukDiriSendiri(ctx, d.id, "Sisa cuti");
-      const hp = d.noHp.startsWith("+") ? d.noHp : d.noHp.startsWith("0") ? `+62${d.noHp.slice(1)}` : `+${d.noHp}`;
+      const hp = tanpaHp ? (lama.no_hp as string) : d.noHp.startsWith("+") ? d.noHp : d.noHp.startsWith("0") ? `+62${d.noHp.slice(1)}` : `+${d.noHp}`;
       const email = d.email?.toLowerCase() || null;
       // Data kerja diurus HR; email dan nomor HP dipakai masuk ke Portal Investor, jadi hanya direktur.
       if (lama.jenis === "klien" || email !== (lama.email ?? null) || hp !== lama.no_hp) await jagaAkunInvestor(ctx, d.id);
@@ -1145,6 +1152,7 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
         .eq("id", d.id);
       if (error?.code === "23505") throw new GalatApi(409, "Nomor HP, NIK, atau email sudah dipakai karyawan lain.", "duplikat");
       if (error) galatDb(error, "Data karyawan gagal disimpan.");
+      if (lama.nomor_mesin && d.nama !== lama.nama) await titipNama((await ambilBinding()).db, [{ nomor: Number(lama.nomor_mesin), nama: d.nama }]);
       // Email login ikut diganti bila akun memakai email lama (bukan email sintetis nomor HP).
       if (lama.auth_user_id && email && email !== lama.email) {
         const { data: au } = await ctx.admin.auth.admin.getUserById(lama.auth_user_id as string);
@@ -1293,9 +1301,14 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
       if (d.id === ctx.pegawai.id) throw new GalatApi(409, "Anda tidak dapat menonaktifkan akun sendiri.", "akun_sendiri");
       await jagaAkunInvestor(ctx, d.id);
       await jagaAkunDirektur(ctx, d.id);
-      const e = await ambil(ctx, "employees", d.id, "id, auth_user_id");
+      const e = await ambil(ctx, "employees", d.id, "id, nama, auth_user_id, nomor_mesin");
       const { error } = await ctx.admin.from("employees").update({ aktif: d.aktif }).eq("id", d.id);
       if (error) galatDb(error, "Status akun gagal diubah.");
+      if (e.nomor_mesin) {
+        const { db } = await ambilBinding();
+        if (d.aktif) await titipNama(db, [{ nomor: Number(e.nomor_mesin), nama: e.nama as string }]);
+        else await hapusDariMesin(db, Number(e.nomor_mesin));
+      }
       if (!d.aktif) {
         await ctx.admin.from("devices").update({ aktif: false, status: "nonaktif" }).eq("employee_id", d.id).eq("aktif", true);
         if (e.auth_user_id) await ctx.admin.auth.admin.signOut(e.auth_user_id as string).catch(() => undefined);
@@ -2067,6 +2080,9 @@ export async function jalankanMutasi(ctx: Konteks, nama: string | undefined, pay
   }
   if (nama && Object.hasOwn(SKEMA_BUKU, nama)) {
     return jalankanBuku(ctx, nama as AksiBuku, periksa(SKEMA_BUKU[nama as AksiBuku]));
+  }
+  if (nama && Object.hasOwn(SKEMA_MESIN, nama)) {
+    return jalankanAksiMesin(ctx, nama as keyof typeof SKEMA_MESIN, periksa(SKEMA_MESIN[nama as keyof typeof SKEMA_MESIN]));
   }
   if (nama && Object.hasOwn(SKEMA_HAK, nama)) {
     return jalankanHak(ctx, nama as AksiHak, periksa(SKEMA_HAK[nama as AksiHak]));

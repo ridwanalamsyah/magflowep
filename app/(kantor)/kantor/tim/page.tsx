@@ -1,3 +1,4 @@
+import { hpTampil } from "@/lib/mesin-absen";
 import Link from "next/link";
 import { TambahOrang } from "@/components/kantor/form-siapkan";
 import { TombolAksi } from "@/components/kantor/aksi";
@@ -79,7 +80,7 @@ export default async function HalamanTim({ searchParams }: { searchParams: Promi
                       <Link href={`/kantor/tim/${e.id}`} className="font-medium text-teks hover:text-aksen hover:underline">
                         {e.nama as string}
                       </Link>
-                      <Sub>{[e.nik, e.jabatan, e.no_hp].filter(Boolean).join(" · ")}</Sub>
+                      <Sub>{[e.nik, e.jabatan, hpTampil(e.no_hp) ?? "Absen sidik jari"].filter(Boolean).join(" · ")}</Sub>
                       {investorSet.has(e.id as string) && (
                         <span className="mt-1 block">
                           <Lencana nada="aksen">Pekerja dan investor</Lencana>

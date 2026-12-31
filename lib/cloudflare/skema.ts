@@ -414,6 +414,9 @@ export const SKEMA_TABEL: Record<string, MetaTabel> = {
     timestamptz: ["diperbarui"],
     audit: true,
   },
+  mesin_absen: { pk: "id", autoUuid: true, timestamptz: ["terakhir", "created_at"] },
+  mesin_absen_log: { pk: "id", autoUuid: true, timestamptz: ["waktu", "created_at"] },
+  mesin_perintah: { pk: "id", timestamptz: ["dikirim_at", "created_at"] },
   absen_manual: {
     pk: "id",
     autoUuid: true,

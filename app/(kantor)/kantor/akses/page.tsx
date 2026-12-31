@@ -1,3 +1,4 @@
+import { hpTampil } from "@/lib/mesin-absen";
 import { FiturAplikasi } from "@/components/kantor/fitur-aplikasi";
 import { Kosongkan } from "@/components/kantor/kosongkan";
 import { bacaFiturMati } from "@/lib/fitur-aplikasi";
@@ -162,7 +163,7 @@ export default async function AksesKantor({ searchParams }: { searchParams: Prom
                     <tr key={e.id as string}>
                       <Sel>
                         <span className="font-medium">{e.nama as string}</span>
-                        <Sub>{[e.jabatan, e.email ?? e.no_hp].filter(Boolean).join(" · ")}</Sub>
+                        <Sub>{[e.jabatan, e.email ?? hpTampil(e.no_hp)].filter(Boolean).join(" · ")}</Sub>
                       </Sel>
                       <Sel>
                         {pr.length === 0 ? (

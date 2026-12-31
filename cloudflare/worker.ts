@@ -7,6 +7,7 @@ import { buatDanSimpanBackup } from "../lib/server/backup-db.ts";
 import { jalankanTugasJam } from "../lib/server/tugas-terjadwal.ts";
 import { catatGalat } from "../lib/server/galat.ts";
 import { hapusFotoAbsenLama } from "../lib/server/retensi.ts";
+import { layaniMesin } from "../lib/server/mesin-absen.ts";
 import { konfigWa } from "../lib/server/wa.ts";
 import { konfigLuar, salinKeLuar } from "../lib/server/cadangan-luar.ts";
 import { bacaSambungan, konfigGoogle } from "../lib/server/google-drive.ts";
@@ -101,6 +102,8 @@ const worker = {
       alamat.protocol = "https:";
       return new Response(null, { status: 308, headers: { location: alamat.href } });
     }
+    // Mesin sidik jari di lokasi mengirim jam absen ke sini, langsung tanpa melewati halaman situs.
+    if (pathname.toLowerCase().startsWith("/iclock/")) return layaniMesin(request, ekstrakBindingDariEnv(env).db).catch((e) => (console.error("[mesin]", e), new Response("ERROR", { status: 500 })));
     if (pathname.startsWith(AWALAN_SKRIP)) return sajikanSkrip(request, (r) => asetDari(env).fetch(r));
     if (bolehTembolok(request, NAMA_COOKIE_SESI)) return halamanPublik(request, env, ctx);
     const res: Response = await handler.fetch(request, env, ctx);

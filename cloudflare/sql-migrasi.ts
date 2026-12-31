@@ -616,5 +616,18 @@ export const MIGRASI: readonly { id: string; sql: readonly string[] }[] = [
       "ALTER TABLE test_records ADD COLUMN halaman TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(halaman));",
       "ALTER TABLE test_records ADD COLUMN catatan TEXT;"
     ]
+  },
+  {
+    "id": "0033_mesin_absen",
+    "sql": [
+      "CREATE TABLE IF NOT EXISTS mesin_absen (\n  id         TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),\n  sn         TEXT NOT NULL UNIQUE COLLATE NOCASE,\n  nama       TEXT,\n  site_id    TEXT REFERENCES sites(id) ON DELETE SET NULL,\n  status     TEXT NOT NULL DEFAULT 'menunggu' CHECK (status IN ('menunggu', 'aktif', 'mati')),\n  stempel    TEXT NOT NULL DEFAULT '0',\n  terakhir   TEXT,\n  catatan    TEXT,\n  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))\n);",
+      "CREATE TABLE IF NOT EXISTS mesin_absen_log (\n  id         TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),\n  mesin_id   TEXT NOT NULL REFERENCES mesin_absen(id) ON DELETE CASCADE,\n  site_id    TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE,\n  nomor      INTEGER NOT NULL,\n  waktu      TEXT NOT NULL,\n  hari       TEXT NOT NULL,\n  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),\n  UNIQUE (mesin_id, nomor, waktu)\n);",
+      "CREATE INDEX IF NOT EXISTS idx_mesin_absen_log_hari ON mesin_absen_log(nomor, hari);",
+      "CREATE TABLE IF NOT EXISTS mesin_perintah (\n  id         INTEGER PRIMARY KEY AUTOINCREMENT,\n  mesin_id   TEXT NOT NULL REFERENCES mesin_absen(id) ON DELETE CASCADE,\n  nomor      INTEGER NOT NULL,\n  isi        TEXT NOT NULL,\n  status     TEXT NOT NULL DEFAULT 'antre' CHECK (status IN ('antre', 'terkirim', 'selesai', 'gagal')),\n  dikirim_at TEXT,\n  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))\n);",
+      "CREATE INDEX IF NOT EXISTS idx_mesin_perintah ON mesin_perintah(mesin_id, status);",
+      "ALTER TABLE attendance ADD COLUMN mesin_id TEXT REFERENCES mesin_absen(id) ON DELETE SET NULL;",
+      "ALTER TABLE employees ADD COLUMN nomor_mesin INTEGER;",
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_nomor_mesin ON employees(nomor_mesin) WHERE nomor_mesin IS NOT NULL;"
+    ]
   }
 ];

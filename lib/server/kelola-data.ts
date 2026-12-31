@@ -878,7 +878,7 @@ export const ATURAN: Record<JenisKelola, Aturan> = {
     isian: [],
     dipakai: terpakai(
       "Site ini sudah punya catatan (penugasan, absen, laporan, atau K3), jadi tidak bisa dihapus.",
-      ["assignments", "site_id"], ["attendance", "site_id"], ["absen_manual", "site_id"], ["team_attendance_batches", "site_id"], ["daily_reports", "site_id"], ["timesheets", "site_id"], ["timesheet_berkas", "site_id"], ["jadwal_ubah", "site_tujuan_id"],
+      ["assignments", "site_id"], ["attendance", "site_id"], ["absen_manual", "site_id"], ["team_attendance_batches", "site_id"], ["daily_reports", "site_id"], ["timesheets", "site_id"], ["timesheet_berkas", "site_id"], ["jadwal_ubah", "site_tujuan_id"], ["mesin_absen", "site_id"], ["mesin_absen_log", "site_id"],
       ["dana_operasional", "site_id"], ["fit_to_work_checks", "site_id"], ["incidents", "site_id"], ["inspections", "site_id"], ["toolbox_meetings", "site_id"], ["work_permits", "site_id"],
       ["outage_windows", "site_id"], ["sos_events", "site_id"], ["material_requests", "site_id"], ["test_records", "site_id"], ["payroll_line_sites", "site_id"], ["location_anomalies", "site_id"], ["tarif_site", "site_id"],
     ),

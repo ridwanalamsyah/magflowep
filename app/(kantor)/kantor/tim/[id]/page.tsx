@@ -1,3 +1,4 @@
+import { hpTampil } from "@/lib/mesin-absen";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
@@ -144,7 +145,7 @@ export default async function DetailKaryawan({ params }: { params: Promise<{ id:
                 isian={[
                   { nama: "nama", label: "Nama dan perusahaan", wajib: true, bawaan: e.nama as string },
                   { nama: "email", label: "Email", tipe: "email", wajib: true, bawaan: (e.email as string) ?? "" },
-                  { nama: "noHp", label: "Nomor HP", tipe: "hp", wajib: true, bawaan: (e.no_hp as string) ?? "" },
+                  { nama: "noHp", label: "Nomor HP", tipe: "hp", wajib: Boolean(hpTampil(e.no_hp)), bawaan: hpTampil(e.no_hp) ?? "" },
                   { nama: "jabatan", label: "Jabatan", bawaan: (e.jabatan as string) ?? "", kosongNull: true },
                 ]}
               />
@@ -164,7 +165,7 @@ export default async function DetailKaryawan({ params }: { params: Promise<{ id:
                 isian={[
                   { nama: "nama", label: "Nama lengkap", wajib: true, bawaan: e.nama as string },
                   { nama: "nik", label: "NIK karyawan", bawaan: (e.nik as string) ?? "", kosongNull: true },
-                  { nama: "noHp", label: "Nomor HP", tipe: "hp", wajib: true, bawaan: (e.no_hp as string) ?? "" },
+                  { nama: "noHp", label: "Nomor HP", tipe: "hp", wajib: Boolean(hpTampil(e.no_hp)), bawaan: hpTampil(e.no_hp) ?? "" },
                   { nama: "email", label: "Email kantor", tipe: "email", bawaan: (e.email as string) ?? "", kosongNull: true },
                   { nama: "jabatan", label: "Jabatan", bawaan: (e.jabatan as string) ?? "", kosongNull: true },
                   {
@@ -192,7 +193,7 @@ export default async function DetailKaryawan({ params }: { params: Promise<{ id:
             <Bagian judul="Data karyawan">
               <dl className="grid gap-x-6 gap-y-3 text-label sm:grid-cols-2">
                 {[
-                  ["Nomor HP", e.no_hp],
+                  ["Nomor HP", hpTampil(e.no_hp)],
                   ["Email", e.email],
                   ["Status kontrak", KONTRAK[e.status_kontrak as string]],
                   ["Mulai bekerja", e.mulai_kerja ? formatTanggalPendek(e.mulai_kerja as string) : null],

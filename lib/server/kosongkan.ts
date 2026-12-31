@@ -1,3 +1,4 @@
+import { hpTampil } from "@/lib/mesin-absen";
 import { naikkanVersiMutasi } from "@/lib/cloudflare/bindings";
 import { ekstrakBindingDariEnv } from "@/lib/cloudflare/env";
 import { buatDanSimpanBackup } from "@/lib/server/backup-db";
@@ -25,7 +26,7 @@ export async function muatRingkasKosongkan(ctx: Konteks) {
   ]);
   return {
     orang: ((emp.data ?? []) as Record<string, unknown>[]).map((e) => ({
-      id: e.id as string, nama: e.nama as string, ket: [e.jenis === "klien" ? "Klien atau investor" : e.jabatan, e.email ?? e.no_hp].filter(Boolean).join(" · "),
+      id: e.id as string, nama: e.nama as string, ket: [e.jenis === "klien" ? "Klien atau investor" : e.jabatan, e.email ?? hpTampil(e.no_hp)].filter(Boolean).join(" · "),
       saya: e.id === ctx.pegawai.id, tetap: e.id === ctx.pegawai.id || /azhari/i.test(`${e.nama} ${e.email ?? ""}`),
     })),
     isi: HITUNG.map(([, label], i) => ({ label, n: n[i].count ?? 0 })).filter((x) => x.n > 0),

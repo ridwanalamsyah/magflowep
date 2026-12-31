@@ -1,3 +1,4 @@
+import { hpTampil } from "@/lib/mesin-absen";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { jagaAkunInvestor } from "@/lib/server/aksi-investor";
@@ -16,7 +17,7 @@ export const GET = tangani(async (req: Request) => {
   return NextResponse.json({
     ok: true,
     karyawan: (emp ?? []).map((e) => ({
-      id: e.id, nik: e.nik, nama: e.nama, jabatan: e.jabatan, noHp: e.no_hp, email: e.email,
+      id: e.id, nik: e.nik, nama: e.nama, jabatan: e.jabatan, noHp: hpTampil(e.no_hp), email: e.email,
       akunAktif: Boolean(e.auth_user_id), aktif: e.aktif,
       hpAktif: (dev ?? []).find((d) => d.employee_id === e.id && d.aktif)?.nama_perangkat ?? null,
     })),
@@ -60,6 +61,8 @@ export const POST = tangani(async (req: Request) => {
   await jagaAkunInvestor(ctx, e.id as string);
   await jagaAkunDirektur(ctx, e.id as string);
   if (e.jenis === "klien" && !e.email) throw new GalatApi(422, "Akun klien perlu email untuk masuk portal.", "isian_tidak_lengkap");
+
+  if (!e.auth_user_id && !e.email && !hpTampil(e.no_hp)) throw new GalatApi(422, "Orang ini belum punya nomor HP. Isi dulu di halaman Karyawan.", "isian_tidak_lengkap");
 
   if (e.auth_user_id) {
     const { error } = await ctx.admin.auth.admin.updateUserById(e.auth_user_id, { password: sandi });
