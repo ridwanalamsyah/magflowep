@@ -91,11 +91,11 @@ namespace Magflow.Absen
         private readonly Alat alat;
         private KeadaanAlat keadaanAlat = KeadaanAlat.Mencari;
 
-        private readonly Label lokasi, sambungan, pita, jam, tanggal, pesan, keterangan, judulHariIni;
-        private readonly TableLayoutPanel utama, kiri, daftarkan;
-        private readonly Daftar hariIni = new Daftar(false) { BackColor = Gaya.Samping };
+        private readonly Label lokasi, sambungan, pita;
+        private readonly Papan utama = new Papan();
+        private readonly TableLayoutPanel daftarkan;
         private readonly Button bukaDaftar, unduhDriver;
-        private readonly Timer detik = new Timer { Interval = 500 }, kembali = new Timer { Interval = 4000 };
+        private readonly Timer detik = new Timer { Interval = 500 }, kembali = new Timer { Interval = 3000 };
 
         // Layar pendaftaran jari
         private readonly TextBox cari;
@@ -121,10 +121,11 @@ namespace Magflow.Absen
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { /* Ikon hanya hiasan. */ }
 
             // Kepala: logo, lokasi, sambungan
-            var kepala = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Padding = new Padding(24, 12, 24, 12), Margin = Padding.Empty };
+            var kepala = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(24, 12, 24, 12), Margin = Padding.Empty };
             kepala.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
             kepala.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             kepala.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 90));
+            kepala.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"))
                 kepala.Controls.Add(new PictureBox { Image = new Bitmap(s), SizeMode = PictureBoxSizeMode.Zoom, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 16, 0) }, 0, 0);
             kepala.Controls.Add(lokasi = Gaya.Tulisan("Absen Magflow", 14, Gaya.Teks, true), 1, 0);
@@ -134,40 +135,16 @@ namespace Magflow.Absen
             pita.BackColor = Gaya.LatarKuning;
             pita.Visible = false;
 
-            // Kiri: jam dan hasil tempelan
-            kiri = Gaya.Baris(new RowStyle(SizeType.Percent, 50), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.Percent, 50), new RowStyle(SizeType.AutoSize));
-            kiri.Padding = new Padding(32, 0, 32, 24);
-            jam = Besar("", 64, Gaya.Teks, true);
-            tanggal = Besar("", 15, Gaya.Redup, false);
-            pesan = Besar("", 34, Gaya.Teks, true);
-            pesan.Margin = new Padding(0, 44, 0, 6);
-            keterangan = Besar("", 16, Gaya.Redup, false);
+            bukaDaftar = Gaya.Tombol("Daftarkan jari", false);
+            bukaDaftar.Anchor = AnchorStyles.None;
+            bukaDaftar.Margin = new Padding(24, 0, 0, 0);
+            bukaDaftar.Click += (s, e) => Pindah(!daftarkan.Visible);
+            kepala.Controls.Add(bukaDaftar, 3, 0);
             unduhDriver = Gaya.Tombol("Unduh driver", true);
-            unduhDriver.Anchor = AnchorStyles.None;
-            unduhDriver.Margin = new Padding(0, 20, 0, 0);
             unduhDriver.Visible = false;
             unduhDriver.Click += (s, e) => Process.Start(new ProcessStartInfo("https://magflow.co.id/unduh/driver-sidik-jari") { UseShellExecute = true });
-            bukaDaftar = Gaya.Tombol("Daftarkan jari", false);
-            bukaDaftar.Anchor = AnchorStyles.Left;
-            bukaDaftar.Click += (s, e) => Pindah(true);
-            kiri.Controls.Add(jam, 0, 1);
-            kiri.Controls.Add(tanggal, 0, 2);
-            kiri.Controls.Add(pesan, 0, 3);
-            kiri.Controls.Add(keterangan, 0, 4);
-            kiri.Controls.Add(unduhDriver, 0, 5);
-            kiri.Controls.Add(bukaDaftar, 0, 7);
-
-            // Kanan: yang absen hari ini
-            var kanan = Gaya.Baris(new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.Percent, 100));
-            kanan.BackColor = Gaya.Samping;
-            kanan.Padding = new Padding(20, 20, 20, 20);
-            judulHariIni = new Label { AutoSize = true, Font = Gaya.Huruf(14, true), Margin = new Padding(8, 0, 0, 12) };
-            kanan.Controls.Add(judulHariIni, 0, 0);
-            kanan.Controls.Add(hariIni, 0, 1);
-
-            utama = Dua(62, 38);
-            utama.Controls.Add(kiri, 0, 0);
-            utama.Controls.Add(kanan, 1, 0);
+            utama.Controls.Add(unduhDriver);
+            utama.Resize += (s, e) => TaruhTombol();
 
             // Pendaftaran jari
             daftarkan = Dua(50, 50);
@@ -180,7 +157,7 @@ namespace Magflow.Absen
             pilih.Controls.Add(cari, 0, 1);
             pilih.Controls.Add(orang, 0, 2);
             orang.SelectedIndexChanged += (s, e) => TampilPilihan();
-            var isi = Gaya.Baris(new RowStyle(SizeType.Percent, 50), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.Percent, 50), new RowStyle(SizeType.AutoSize));
+            var isi = Gaya.Baris(new RowStyle(SizeType.Percent, 50), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.Percent, 50));
             isi.BackColor = Gaya.Samping;
             isi.Padding = new Padding(32, 24, 32, 24);
             langkah = Besar("", 24, Gaya.Teks, true);
@@ -191,13 +168,9 @@ namespace Magflow.Absen
             tombol.Controls.Add(hapusJari = Gaya.Tombol("Hapus jari", false));
             mulai.Click += (s, e) => { if (sedangDaftar > 0) Batal(); else MulaiDaftar(); };
             hapusJari.Click += (s, e) => HapusJari();
-            var selesai = Gaya.Tombol("Kembali ke absen", false);
-            selesai.Anchor = AnchorStyles.Right;
-            selesai.Click += (s, e) => Pindah(false);
             isi.Controls.Add(langkah, 0, 1);
             isi.Controls.Add(langkahKet, 0, 2);
             isi.Controls.Add(tombol, 0, 3);
-            isi.Controls.Add(selesai, 0, 5);
             daftarkan.Controls.Add(pilih, 0, 0);
             daftarkan.Controls.Add(isi, 1, 0);
 
@@ -215,14 +188,14 @@ namespace Magflow.Absen
             detik.Tick += (s, e) => Detik();
             kembali.Tick += (s, e) => Diam();
             panel.Berubah += () => DiLayar(Sambungan);
-            panel.OrangBerubah += () => { alat.MuatUlang(); DiLayar(() => { IsiOrang(); IsiHariIni(); }); };
+            panel.OrangBerubah += () => { alat.MuatUlang(); DiLayar(() => { IsiOrang(); Segarkan(); }); };
             alat.KeadaanBerubah += k => DiLayar(() => { keadaanAlat = k; if (k != KeadaanAlat.Siap && sedangDaftar > 0) Batal(); Diam(); TampilPilihan(); });
             alat.Dikenal += n => { var w = DateTime.UtcNow; DiLayar(() => Tempel(n, w)); };
-            alat.TidakDikenal += () => DiLayar(() => { if (utama.Visible) Umumkan("Jari belum terdaftar", "Coba tempel lagi atau daftarkan dulu", Gaya.Merah, Gaya.LatarMerah, false); });
+            alat.TidakDikenal += () => DiLayar(() => { if (utama.Visible) Umumkan("Jari belum terdaftar", "Coba tempel lagi atau daftarkan dulu", false); });
             alat.DaftarMaju += n => DiLayar(() => Maju(n));
             alat.DaftarUlang += (sebab, n) => DiLayar(() => Ulang(sebab, n));
             alat.DaftarSelesai += (n, jari) => DiLayar(() => SelesaiDaftar(n, jari));
-            Load += (s, e) => { Detik(); Sambungan(); IsiOrang(); IsiHariIni(); Diam(); detik.Start(); panel.Mulai(); alat.Mulai(); };
+            Load += (s, e) => { Detik(); Sambungan(); IsiOrang(); Segarkan(); Diam(); detik.Start(); panel.Mulai(); alat.Mulai(); };
         }
 
         private static Label Besar(string isi, float besar, Color warna, bool tebal) =>
@@ -247,7 +220,6 @@ namespace Magflow.Absen
         {
             base.OnResize(e);
             // Nama yang panjang turun ke baris berikutnya, tidak terpotong.
-            foreach (var l in new[] { pesan, keterangan }) if (l != null && kiri.Width > 100) l.MaximumSize = new Size(kiri.Width - 70, 0);
             foreach (var l in new[] { langkah, langkahKet }) if (l != null && ClientSize.Width > 200) l.MaximumSize = new Size(ClientSize.Width / 2 - 70, 0);
         }
 
@@ -258,9 +230,9 @@ namespace Magflow.Absen
         private void Detik()
         {
             var k = Kini;
-            jam.Text = Pukul(k);
-            tanggal.Text = k.ToString("dddd, d MMMM yyyy", Gaya.Id);
-            if (Aturan.Hari(k) != hariTampil) { hariTampil = Aturan.Hari(k); IsiHariIni(); }
+            if (k.Minute == utama.Kini.Minute && k.Hour == utama.Kini.Hour && Aturan.Hari(k) == hariTampil) return;
+            hariTampil = Aturan.Hari(k);
+            Segarkan();
         }
 
         private void Sambungan()
@@ -275,14 +247,13 @@ namespace Magflow.Absen
             pita.Text = k == KeadaanPanel.Dimatikan ? "Laptop ini dimatikan dari panel. Absen disimpan di sini sampai dinyalakan lagi." : $"Laptop baru. Setujui di panel: Tim, Absensi, Sidik jari. Kode {simpanan.Kode}";
         }
 
-        private void Umumkan(string judul, string ket, Color warna, Color latar, bool baik)
+        private void Umumkan(string judul, string ket, bool baik)
         {
-            pesan.Text = judul;
-            pesan.ForeColor = warna;
-            keterangan.Text = ket;
-            keterangan.ForeColor = Gaya.Teks;
-            kiri.BackColor = latar;
+            utama.Judul = judul;
+            utama.Keterangan = ket;
+            utama.Nada = baik ? Nada.Baik : Nada.Salah;
             unduhDriver.Visible = false;
+            utama.Invalidate();
             (baik ? SystemSounds.Asterisk : SystemSounds.Hand).Play();
             kembali.Stop();
             kembali.Start();
@@ -292,18 +263,22 @@ namespace Magflow.Absen
         private void Diam()
         {
             kembali.Stop();
-            kiri.BackColor = Gaya.Latar;
-            pesan.ForeColor = Gaya.Teks;
-            keterangan.ForeColor = Gaya.Redup;
+            utama.Nada = Nada.Diam;
+            utama.Sorot = 0;
+            utama.AlatSiap = keadaanAlat == KeadaanAlat.Siap;
             unduhDriver.Visible = keadaanAlat == KeadaanAlat.TanpaDriver;
             switch (keadaanAlat)
             {
-                case KeadaanAlat.Siap: pesan.Text = "Tempelkan jari"; keterangan.Text = "Untuk absen masuk atau pulang"; break;
-                case KeadaanAlat.TanpaDriver: pesan.Text = "Pasang driver alat dulu"; keterangan.Text = "Cukup sekali di laptop ini. Setelah terpasang, tutup lalu buka lagi program ini."; break;
-                case KeadaanAlat.TanpaAlat: pesan.Text = "Colokkan alat sidik jari"; keterangan.Text = "Pakai kabel USB ke laptop ini"; break;
-                default: pesan.Text = "Menyiapkan alat"; keterangan.Text = "Tunggu sebentar"; break;
+                case KeadaanAlat.Siap: utama.Judul = "Tempelkan jari"; utama.Keterangan = "Untuk absen masuk atau pulang"; break;
+                case KeadaanAlat.TanpaDriver: utama.Judul = "Pasang driver alat dulu"; utama.Keterangan = "Cukup sekali di laptop ini. Setelah terpasang, tutup lalu buka lagi program ini."; break;
+                case KeadaanAlat.TanpaAlat: utama.Judul = "Colokkan alat sidik jari"; utama.Keterangan = "Pakai kabel USB ke laptop ini"; break;
+                default: utama.Judul = "Menyiapkan alat"; utama.Keterangan = "Tunggu sebentar"; break;
             }
+            TaruhTombol();
+            utama.Invalidate();
         }
+
+        private void TaruhTombol() => unduhDriver.Location = new Point(utama.Tepi, utama.TinggiAtas - unduhDriver.Height - utama.Tepi / 2);
 
         private List<Absen> AbsenHariIni()
         {
@@ -322,21 +297,31 @@ namespace Magflow.Absen
                 try { simpanan.Catat(nomor, utc); }
                 catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
                 {
-                    Umumkan("Absen gagal disimpan", "Penyimpanan laptop penuh atau terkunci. Beri tahu kantor.", Gaya.Merah, Gaya.LatarMerah, false);
+                    Umumkan("Absen gagal disimpan", "Penyimpanan laptop penuh atau terkunci. Beri tahu kantor.", false);
                     return;
                 }
                 panel.KirimSekarang();
             }
-            Umumkan(simpanan.Nama(nomor), hasil == Hasil.Masuk ? $"Masuk pukul {Pukul(w)}" : hasil == Hasil.Pulang ? $"Pulang pukul {Pukul(w)}" : $"Sudah absen masuk pukul {Pukul(w)}", Gaya.Hijau, Gaya.LatarHijau, true);
-            IsiHariIni();
+            utama.Sorot = nomor;
+            Umumkan(simpanan.Nama(nomor), hasil == Hasil.Masuk ? $"Masuk pukul {Pukul(w)}" : hasil == Hasil.Pulang ? $"Pulang pukul {Pukul(w)}" : $"Sudah absen masuk pukul {Pukul(w)}", true);
+            Segarkan();
             Sambungan();
         }
 
-        private void IsiHariIni()
+        /// <summary>Mengisi garis waktu. Yang dihitung hanya orang yang jarinya terdaftar di laptop ini.</summary>
+        private void Segarkan()
         {
-            var per = AbsenHariIni().GroupBy(a => a.Nomor).Select(g => new { Nomor = g.Key, Jam = g.Select(a => panel.Setempat(a.Utc)).OrderBy(x => x).ToList() }).OrderByDescending(x => x.Jam.Last()).ToList();
-            judulHariIni.Text = per.Count == 0 ? "Belum ada yang absen" : $"{per.Count} orang hari ini";
-            hariIni.Ganti(per.Select(x => new Daftar.Isi { Nomor = x.Nomor, Kiri = simpanan.Nama(x.Nomor), Kanan = x.Jam.Count > 1 ? $"{Pukul(x.Jam[0])} sampai {Pukul(x.Jam.Last())}" : Pukul(x.Jam[0]) }));
+            var per = AbsenHariIni().GroupBy(a => a.Nomor).Select(g => new { Nomor = g.Key, Nama = simpanan.Nama(g.Key), Jam = g.Select(a => panel.Setempat(a.Utc)).OrderBy(x => x).ToList() }).ToList();
+            var ada = new HashSet<int>(per.Select(x => x.Nomor));
+            var terdaftar = simpanan.SemuaOrang().Where(o => o.Jari.Count > 0).ToList();
+            utama.Kini = Kini;
+            utama.Datang = per.Select(x => new Tanda { Nomor = x.Nomor, Nama = x.Nama, Jam = x.Jam[0] }).ToList();
+            utama.Pulang = per.Where(x => x.Jam.Count > 1).Select(x => new Tanda { Nomor = x.Nomor, Nama = x.Nama, Jam = x.Jam.Last() }).ToList();
+            // Pulang lebih awal di pagi hari belum mengganti garis waktu ke jam pulang.
+            utama.SudahPulang = utama.Pulang.Count > 0 && Kini - Aturan.Hari(Kini) >= TimeSpan.FromHours(12);
+            utama.Jumlah = terdaftar.Count + ada.Count(n => terdaftar.All(o => o.Nomor != n));
+            utama.Belum = (utama.SudahPulang ? per.Where(x => x.Jam.Count == 1).Select(x => x.Nama) : terdaftar.Where(o => !ada.Contains(o.Nomor)).Select(o => o.Nama)).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+            utama.Invalidate();
         }
 
         // ---------------------------------------------------------------- Pendaftaran jari
@@ -344,9 +329,10 @@ namespace Magflow.Absen
         private void Pindah(bool keDaftar)
         {
             if (!keDaftar && sedangDaftar > 0) Batal();
+            bukaDaftar.Text = keDaftar ? "Kembali ke absen" : "Daftarkan jari";
             utama.Visible = !keDaftar;
             daftarkan.Visible = keDaftar;
-            if (keDaftar) { cari.Text = ""; IsiOrang(); TampilPilihan(); cari.Focus(); } else Diam();
+            if (keDaftar) { cari.Text = ""; IsiOrang(); TampilPilihan(); cari.Focus(); } else { Segarkan(); Diam(); }
         }
 
         private void IsiOrang()

@@ -112,6 +112,7 @@ import id.magflow.fieldops.ui.komponen.LencanaStatus
 import id.magflow.fieldops.ui.komponen.Pemisah
 import id.magflow.fieldops.ui.komponen.SudutKartu
 import id.magflow.fieldops.ui.komponen.LatarFoto
+import id.magflow.fieldops.ui.komponen.Langit
 import id.magflow.fieldops.ui.komponen.AngkaUtama
 import id.magflow.fieldops.ui.komponen.BarisMenu
 import id.magflow.fieldops.ui.komponen.Panah
@@ -256,7 +257,7 @@ private fun KepalaSapa(b: Beranda, sekarang: Long, geser: () -> Float) {
     val belum = b.notifikasi.count { !it.dibaca }
     val kini = Instant.ofEpochMilli(sekarang).atZone(Waktu.zona(b.site?.zonaWaktu)).toLocalTime()
     val depan = b.profil.nama.trim().split(' ').firstOrNull { it.isNotBlank() } ?: b.profil.nama
-    LatarFoto(Modifier.fillMaxWidth(), geser = geser) {
+    LatarFoto(Modifier.fillMaxWidth(), langit = Langit.pada(kini.hour), geser = geser) {
         Column(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 340.dp).padding(start = TEPI, end = TEPI, top = 8.dp, bottom = MENUMPANG + 40.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -312,7 +313,7 @@ private fun ringkasCuaca(c: Cuaca): String {
 private fun BilahRingkas(b: Beranda, sekarang: Long, tampil: Boolean) {
     val nav = LocalNav.current
     AnimatedVisibility(tampil, enter = fadeIn(tween(Gerak.CEPAT)), exit = fadeOut(tween(Gerak.CEPAT))) {
-        LatarFoto(Modifier.fillMaxWidth(), gelap = true) {
+        LatarFoto(Modifier.fillMaxWidth(), langit = Langit.pada(Instant.ofEpochMilli(sekarang).atZone(Waktu.zona(b.site?.zonaWaktu)).hour), gelap = true) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = TEPI), verticalAlignment = Alignment.CenterVertically) {
                 Text(Waktu.jamMs(sekarang, b.site?.zonaWaktu), style = MaterialTheme.typography.titleLarge, color = Color.White, modifier = Modifier.weight(1f))
                 if (b.absenHariIni.pulang == null) {

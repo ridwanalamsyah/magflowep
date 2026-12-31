@@ -7,7 +7,7 @@
     <Nullable>disable</Nullable>
     <AssemblyName>AbsenMagflow</AssemblyName>
     <RootNamespace>Magflow.Absen</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Absen Magflow</Product>
     <Company>PT. Magflow Elektrindo Persada</Company>
@@ -26,5 +26,6 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
     <EmbeddedResource Include="logo.png" LogicalName="logo.png" />
+    <EmbeddedResource Include="langit/*.jpg" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

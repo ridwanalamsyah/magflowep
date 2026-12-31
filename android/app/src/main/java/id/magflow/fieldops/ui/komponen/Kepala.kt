@@ -76,14 +76,26 @@ fun IkonStatusPutih() {
     }
 }
 
+/** Suasana langit di kepala layar: menara yang sama, langitnya mengikuti jam. [tirai] menggelapkan bagian atas agar tulisan putih terbaca. */
+enum class Langit(val foto: Int, internal val tirai: Color) {
+    PAGI(R.drawable.foto_pagi, Color(0xFF1B2C52)),
+    SIANG(R.drawable.foto_siang, Color(0xFF083A78)),
+    SORE(R.drawable.foto_kepala, Color(0xFF08142A)),
+    MALAM(R.drawable.foto_malam, Color(0xFF050B1C));
+
+    companion object {
+        fun pada(jam: Int) = when (jam) { in 5..7 -> PAGI; in 8..15 -> SIANG; in 16..17 -> SORE; else -> MALAM }
+    }
+}
+
 /**
- * Foto transmisi saat matahari terbenam, terlihat jelas; hanya bagian atas digelapkan agar tulisan terbaca.
+ * Foto transmisi sesuai jam, terlihat jelas; hanya bagian atas digelapkan agar tulisan terbaca.
  * Saat digulir ([geser] px) foto bergerak lebih lambat dari isi dan tulisannya memudar.
  */
 @Composable
 fun LatarFoto(
     modifier: Modifier = Modifier,
-    foto: Int = R.drawable.foto_kepala,
+    langit: Langit = Langit.pada(java.time.LocalTime.now(id.magflow.fieldops.util.Waktu.zona(null)).hour),
     gelap: Boolean = false,
     geser: () -> Float = { 0f },
     isi: @Composable BoxScope.() -> Unit,
@@ -93,7 +105,7 @@ fun LatarFoto(
     LaunchedEffect(Unit) { perbesar.animateTo(1f, tween(1200, easing = id.magflow.fieldops.ui.tema.Gerak.Masuk)) }
     Box(modifier.clipToBounds().background(Warna.Navy)) {
         Image(
-            painterResource(foto), contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter,
+            painterResource(langit.foto), contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter,
             modifier = Modifier.matchParentSize().graphicsLayer {
                 translationY = geser() * 0.45f
                 scaleX = perbesar.value; scaleY = perbesar.value
@@ -102,7 +114,7 @@ fun LatarFoto(
         Box(
             Modifier.matchParentSize().background(
                 if (gelap) Brush.verticalGradient(listOf(KELAM.copy(alpha = 0.78f), KELAM.copy(alpha = 0.62f), KELAM.copy(alpha = 0.8f)))
-                else Brush.verticalGradient(0f to KELAM.copy(alpha = 0.66f), 0.5f to KELAM.copy(alpha = 0.46f), 0.85f to Color.Transparent),
+                else Brush.verticalGradient(0f to langit.tirai.copy(alpha = 0.66f), 0.5f to langit.tirai.copy(alpha = 0.46f), 0.85f to Color.Transparent),
             ),
         )
         CompositionLocalProvider(LocalAtasGelap provides true) {
