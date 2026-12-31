@@ -357,7 +357,7 @@ private fun KartuKerja(b: Beranda, sekarang: Long, modifier: Modifier) {
                 else TombolKedua("Absen pulang", onClick = { nav.buka("absen") }, modifier = Modifier.width(148.dp))
             }
         }
-        if (tunda != null) Text("${tunda.nama} menunggu persetujuan manajemen.", style = MaterialTheme.typography.bodySmall, color = Warna.Waspada, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp))
+        if (tunda != null) Text("${tunda.nama} menunggu persetujuan atasan.", style = MaterialTheme.typography.bodySmall, color = Warna.Waspada, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp))
         val pindah: @Composable () -> Unit = {
             if (masuk != null && pulang == null && b.menyala("lokasi_baru")) Text(
                 "Pindah ke lokasi baru", style = MaterialTheme.typography.labelLarge, color = Warna.Biru,

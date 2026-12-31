@@ -8,7 +8,7 @@ import { formatRupiah } from "@/lib/format";
 import { normalisasiKolom } from "@/lib/kontrak/uji";
 import { hitungWaktuSalat, tanggalLokal } from "@/lib/salat";
 import { VERSI_APLIKASI } from "@/lib/versi-aplikasi";
-import { absenTunda } from "@/lib/server/lokasi-baru";
+import { absenTunda, lokasiUntukPersetujuan } from "@/lib/server/lokasi-baru";
 import { bacaFiturMati } from "@/lib/fitur-aplikasi";
 import { zonaDariTitik } from "@/lib/tempat";
 import { bacaKonteks, punyaPeran, tangani, wajibInternal } from "@/lib/server/konteks";
@@ -237,6 +237,7 @@ export const GET = tangani(async (req: Request) => {
         detail: r.alasan_luar_area ?? "", mulai: r.waktu_server, selesai: null, waktu: r.waktu_server,
       });
     }
+    persetujuan.push(...(await lokasiUntukPersetujuan(ctx)));
     for (const r of (rb.data ?? []) as Baris[]) {
       persetujuan.push({
         objek: "reimbursements", id: r.id, jenis: "reimburse", pemohon: nm(r),

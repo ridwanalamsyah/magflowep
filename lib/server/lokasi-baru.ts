@@ -4,7 +4,7 @@ import { ambilBinding } from "@/lib/cloudflare/env";
 import { hitungJarakMeter } from "@/lib/lokasi";
 import { tanggalLokal } from "@/lib/salat";
 import { kodeProyekBerikut, zonaDariTitik } from "@/lib/tempat";
-import { kabari, OFFSET } from "@/lib/server/aksi-hp";
+import { jarakSingkat, kabari, OFFSET, pemimpinSite, siteBertugas } from "@/lib/server/aksi-hp";
 import { galatDb, GalatApi, punyaPeran, wajibPeran, type Konteks } from "@/lib/server/konteks";
 import { punyaGlobal, proyekSaya } from "@/lib/server/kantor";
 
@@ -90,6 +90,11 @@ export async function absenLokasiBaru(ctx: Konteks, d: Absen, siteTugas: string 
 
   if (baru) {
     const { data: atasan } = await ctx.admin.from("user_roles").select("employee_id").in("role", ["pm", "hr", "direktur"]);
+    // Site lead tempat ia bertugas ikut mengonfirmasi dari HP, supaya absennya tidak menggantung di kantor.
+    const proyekTugas = (await siteBertugas(ctx, hari)).map((s) => s.project_id);
+    const { data: lead } = proyekTugas.length ? await ctx.admin.from("user_roles").select("employee_id").eq("role", "site_lead").in("project_id", proyekTugas) : { data: [] };
+    const sudah = new Set((atasan ?? []).map((r) => r.employee_id as string));
+    await kabari(ctx, [...new Set((lead ?? []).map((r) => r.employee_id as string))].filter((x) => !sudah.has(x)), "persetujuan", "Absen perlu dikonfirmasi", `${ctx.pegawai.nama} absen ${d.jenis} di ${lok.nama}: ${lok.pekerjaan}. Buka Persetujuan.`);
     await kabari(ctx, [...new Set((atasan ?? []).map((r) => r.employee_id as string))], "persetujuan", "Lokasi baru perlu disetujui", `${ctx.pegawai.nama} bekerja di ${lok.nama}: ${lok.pekerjaan}. Putuskan di panel, halaman Hari ini.`);
   }
   return { hasil: { id: a.id, status: "menunggu", lokasiBaruId: lok.id, siteNama: lok.nama, waktuServer: a.waktu_server, lemburJam: 0 } };
@@ -176,9 +181,83 @@ async function putus(ctx: Konteks, id: string, nilai: Baris) {
 
 const audit = (ctx: Konteks, aksi: string, data: unknown) => ctx.admin.from("audit_log").insert({ aktor_id: ctx.pegawai.id, aksi, tabel: "lokasi_baru", data_baru: data });
 
+/** Site tempat orang itu bertugas pada hari absennya dan yang boleh diputuskan akun ini; yang terdekat dipakai. */
+async function siteUntukAtasan(ctx: Konteks, laporan: Baris[]): Promise<Map<string, Baris & { jarak: number }>> {
+  const hasil = new Map<string, Baris & { jarak: number }>();
+  const orang = [...new Set(laporan.map((l) => l.employee_id as string))];
+  if (!orang.length) return hasil;
+  const [{ data: tugas }, { data: lead }] = await Promise.all([
+    ctx.admin.from("assignments").select("employee_id, tanggal_mulai, tanggal_selesai, sites(id, nama, project_id, lat, lng)").in("employee_id", orang),
+    ctx.admin.from("user_roles").select("employee_id, project_id").eq("role", "site_lead").in("employee_id", orang),
+  ]);
+  for (const l of laporan) {
+    const hari = tanggalLokal("Asia/Jakarta", new Date(l.created_at as string));
+    const terdekat = ((tugas ?? []) as Baris[])
+      .filter((t) => t.employee_id === l.employee_id && t.sites && String(t.tanggal_mulai) <= hari && (!t.tanggal_selesai || String(t.tanggal_selesai) >= hari))
+      .map((t) => t.sites as Baris)
+      .filter((s) => {
+        const proyek = s.project_id as string;
+        if (punyaPeran(ctx, ["pm", "hr", "direktur"], proyek)) return true;
+        // Absen site lead dikonfirmasi project manager.
+        return pemimpinSite(ctx, proyek) && !((lead ?? []) as Baris[]).some((x) => x.employee_id === l.employee_id && x.project_id === proyek);
+      })
+      .map((s) => ({ ...s, jarak: hitungJarakMeter(Number(s.lat), Number(s.lng), Number(l.lat), Number(l.lng)) }))
+      .sort((a, b) => a.jarak - b.jarak)[0];
+    if (terdekat) hasil.set(l.id as string, terdekat);
+  }
+  return hasil;
+}
+
+/** Absen di tempat yang belum terdaftar, untuk menu Persetujuan di aplikasi site lead dan project manager. */
+export async function lokasiUntukPersetujuan(ctx: Konteks): Promise<Baris[]> {
+  const { data } = await ctx.admin
+    .from("lokasi_baru")
+    .select("id, employee_id, nama, pekerjaan, lat, lng, created_at, employees(nama), lokasi_baru_absen(jenis, waktu_server)")
+    .eq("status", "menunggu")
+    .neq("employee_id", ctx.pegawai.id)
+    .order("created_at")
+    .limit(200);
+  const laporan = (data ?? []) as Baris[];
+  const site = await siteUntukAtasan(ctx, laporan);
+  return laporan.flatMap((l) => {
+    const s = site.get(l.id as string);
+    if (!s) return [];
+    const jenis = [...new Set(((l.lokasi_baru_absen as Baris[] | null) ?? []).map((a) => a.jenis as string))].filter((j) => j !== "pindah");
+    return [{
+      objek: "lokasi_baru", id: l.id, jenis: "absen_luar_area", pemohon: ((l.employees as Baris | null)?.nama as string) ?? "Karyawan",
+      ringkasan: `${jenis.length ? `Absen ${jenis.join(" dan ")}` : "Pindah lokasi"}, ${jarakSingkat(s.jarak)} dari ${s.nama}`,
+      detail: `Tempat: ${l.nama}. Pekerjaan: ${l.pekerjaan}. Bila disetujui, tercatat di ${s.nama}.`,
+      mulai: l.created_at, selesai: null, waktu: l.created_at,
+    }];
+  });
+}
+
+/** Keputusan dari HP: absennya dicatat di tempat tugasnya, tanpa membuat lokasi atau proyek baru. */
+export async function putuskanLokasiDariHp(ctx: Konteks, d: { id: string; keputusan: "disetujui" | "ditolak"; catatan?: string }) {
+  const l = await ambilMenunggu(ctx, d.id);
+  const site = (await siteUntukAtasan(ctx, [l])).get(d.id);
+  if (!site) throw new GalatApi(403, "Anda tidak punya hak untuk tindakan ini.", "tanpa_hak");
+  if (d.keputusan === "ditolak") return tolak(ctx, l, d.catatan || `Ditolak oleh ${ctx.pegawai.nama}`);
+  const { data: s } = await ctx.admin.from("sites").select("id, nama, project_id, lat, lng, radius_m, zona_waktu").eq("id", site.id as string).single();
+  await putus(ctx, d.id, { status: "disetujui" });
+  try {
+    await catatResmi(ctx, l, s as Baris);
+  } catch (e) {
+    await ctx.admin.from("lokasi_baru").update({ status: "menunggu", diputuskan_oleh: null, diputuskan_at: null }).eq("id", d.id);
+    throw e;
+  }
+  await audit(ctx, "LOKASI_BARU_SETUJU", { ...d, siteId: site.id });
+  await kabari(ctx, [l.employee_id as string], "persetujuan", "Absen disetujui", `Absen Anda tercatat di ${site.nama}.`);
+  return { id: d.id };
+}
+
 export async function tolakLokasiBaru(ctx: Konteks, d: { id: string; alasan: string }) {
   wajibPeran(ctx, ["pm", "hr", "direktur"]);
-  const l = await ambilMenunggu(ctx, d.id);
+  return tolak(ctx, await ambilMenunggu(ctx, d.id), d.alasan);
+}
+
+async function tolak(ctx: Konteks, l: Baris, alasan: string) {
+  const d = { id: l.id as string, alasan };
   await putus(ctx, d.id, { status: "ditolak", catatan: d.alasan });
   await audit(ctx, "LOKASI_BARU_TOLAK", d);
   await kabari(ctx, [l.employee_id as string], "persetujuan", "Lokasi tidak disetujui", `${l.nama}: ${d.alasan}. Absen di lokasi ini tidak tercatat.`);

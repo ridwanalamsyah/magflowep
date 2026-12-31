@@ -161,7 +161,7 @@ export const SKEMA_AKSI = {
     .refine((d) => !d.selesai || d.selesai >= d.mulai, { message: "Tanggal selesai sebelum mulai", path: ["selesai"] }),
   pengajuan_batal: z.object({ id: uuid }),
   putuskan: z.object({
-    objek: z.enum(["requests", "attendance", "reimbursements", "devices", "jadwal_ubah"]),
+    objek: z.enum(["requests", "attendance", "reimbursements", "devices", "jadwal_ubah", "lokasi_baru"]),
     id: uuid,
     keputusan: z.enum(["disetujui", "ditolak"]),
     catatan: z.string().trim().max(300).optional(),

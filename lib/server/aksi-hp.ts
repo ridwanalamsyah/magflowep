@@ -3,7 +3,7 @@ import type { KlienCloudflare } from "@/lib/cloudflare/client";
 import { BUTIR_PADAM, hitungLemburJam, namaInsiden, type AksiHp, type DataAksi } from "@/lib/kontrak/hp";
 import { nilaiUji, normalisasiKolom, type HasilKolom } from "@/lib/kontrak/uji";
 import { siteDiTitik } from "@/lib/penugasan";
-import { absenLokasiBaru, absenTunda } from "@/lib/server/lokasi-baru";
+import { absenLokasiBaru, absenTunda, putuskanLokasiDariHp } from "@/lib/server/lokasi-baru";
 import { tanggalLokal } from "@/lib/salat";
 import { buatPermintaan } from "@/lib/server/aksi-lanjutan";
 import { galatDb, GalatApi, jagaAkunDirektur, punyaPeran, type Konteks } from "@/lib/server/konteks";
@@ -40,7 +40,7 @@ async function siteSaya(ctx: Konteks, siteId: string) {
 type SiteAbsen = { id: string; nama: string; project_id: string; zona_waktu: string; lat: number; lng: number; radius_m: number };
 
 /** Semua site tempat orang ini bertugas pada tanggal itu. */
-async function siteBertugas(ctx: Konteks, hari: string): Promise<SiteAbsen[]> {
+export async function siteBertugas(ctx: Konteks, hari: string): Promise<SiteAbsen[]> {
   const { data } = await ctx.admin
     .from("assignments")
     .select("sites(id, nama, project_id, zona_waktu, lat, lng, radius_m)")
@@ -174,7 +174,7 @@ const absen: Penangan<"absen"> = async (ctx, d) => {
   const manajer = punyaPeran(ctx, ["pm", "direktur"], site.project_id);
   const berkeliling = manajer || pemimpinSite(ctx, site.project_id);
   const diArea = d.lat != null && d.lng != null && Boolean(siteDiTitik([site], d.lat, d.lng));
-  if (!d.apd.length && (diArea || !berkeliling)) throw new GalatApi(422, "APD belum diisi.", "apd_kurang");
+  if (!d.apd.length && d.jenis === "masuk" && (diArea || !berkeliling)) throw new GalatApi(422, "APD belum diisi.", "apd_kurang");
   const { data: att, error } = await ctx.sb
     .from("attendance")
     .insert({
@@ -673,7 +673,7 @@ const pengajuan_batal: Penangan<"pengajuan_batal"> = async (ctx, d) => {
 };
 
 /** Pengajuan site lead tidak menunggu siapa pun. HR dan PM tetap diberi tahu dan bisa membatalkannya dari panel. */
-const pemimpinSite = (ctx: Konteks, projectId?: string | null) => punyaPeran(ctx, ["site_lead"], projectId);
+export const pemimpinSite = (ctx: Konteks, projectId?: string | null) => punyaPeran(ctx, ["site_lead"], projectId);
 
 async function potongCuti(ctx: Konteks, rq: { mulai: unknown; selesai: unknown; employee_id: unknown }) {
   const hari = hitungHariCuti(String(rq.mulai), String(rq.selesai ?? rq.mulai));
@@ -694,6 +694,7 @@ const jadwal_batal: Penangan<"jadwal_batal"> = (ctx, d) => batalkanJadwal(ctx, d
 
 const putuskan: Penangan<"putuskan"> = async (ctx, d) => {
   if (d.objek === "jadwal_ubah") return putuskanJadwal(ctx, d);
+  if (d.objek === "lokasi_baru") return putuskanLokasiDariHp(ctx, d);
   if (d.objek === "devices") {
     const { data: hp } = await ctx.admin.from("devices").select("employee_id").eq("id", d.id).maybeSingle();
     if (hp) await jagaAkunDirektur(ctx, hp.employee_id as string);
