@@ -5,6 +5,7 @@ import { normalisasiKolom } from "@/lib/kontrak/uji";
 import { hitungWaktuSalat, tanggalLokal } from "@/lib/salat";
 import { VERSI_APLIKASI } from "@/lib/versi-aplikasi";
 import { absenTunda } from "@/lib/server/lokasi-baru";
+import { bacaFiturMati } from "@/lib/fitur-aplikasi";
 import { zonaDariTitik } from "@/lib/tempat";
 import { bacaKonteks, punyaPeran, tangani, wajibInternal } from "@/lib/server/konteks";
 
@@ -103,6 +104,7 @@ export const GET = tangani(async (req: Request) => {
     danaSite,
     pengumuman,
     minta,
+    profilPt,
   ] = await Promise.all([
     site ? ambilCuaca(site.lat, site.lng) : Promise.resolve(null),
     sb.from("attendance").select("id, jenis, waktu_server, status, dalam_area").eq("employee_id", saya).gte("waktu_server", awalHari.toISOString()).order("waktu_server"),
@@ -131,6 +133,7 @@ export const GET = tangani(async (req: Request) => {
       : Promise.resolve({ data: [] }),
     sb.from("announcements").select("id, judul, isi, penting, project_id, sampai, created_at").order("created_at", { ascending: false }).limit(20),
     sb.from("material_requests").select("id, nomor, dibutuhkan, barang, status, alasan, created_at").eq("diminta_oleh", saya).order("created_at", { ascending: false }).limit(20),
+    admin.from("profil_perusahaan").select("fitur_mati").maybeSingle(),
   ]);
   const kasbonSisa = new Map<string, number>();
   await Promise.all(
@@ -237,6 +240,7 @@ export const GET = tangani(async (req: Request) => {
   return NextResponse.json({
     ok: true,
     aplikasi: VERSI_APLIKASI,
+    fiturMati: bacaFiturMati((profilPt.data as Baris | null)?.fitur_mati),
     waktuServer: new Date().toISOString(),
     profil: {
       id: saya,

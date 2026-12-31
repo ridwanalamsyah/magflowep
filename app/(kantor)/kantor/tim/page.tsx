@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
+import { TambahOrang } from "@/components/kantor/form-siapkan";
+import { TombolAksi } from "@/components/kantor/aksi";
 import { Bagian, Kepala, Kosong, Lencana, Sel, Sub, Tabel, TanpaAkses } from "@/components/kantor/ui";
 import { formatTanggalPendek } from "@/lib/format";
 import { LABEL_PERAN, type Peran } from "@/lib/peran";
@@ -30,13 +31,14 @@ export default async function HalamanTim({ searchParams }: { searchParams: Promi
   let qe = ctx.sb.from("employees").select("id, nik, nama, jabatan, no_hp, email, status_kontrak, kontrak_sampai, sisa_cuti, aktif, auth_user_id").eq("jenis", "internal").order("nama");
   if (!nonaktif) qe = qe.eq("aktif", true);
   if (q) qe = qe.or(`nama.ilike.%${q.replace(/[%,()]/g, "")}%,nik.ilike.%${q.replace(/[%,()]/g, "")}%,jabatan.ilike.%${q.replace(/[%,()]/g, "")}%`);
-  const [{ data: emp }, { data: sert }, { data: tugas }, { data: hadir }, { data: peran }, { data: investor }] = await Promise.all([
+  const [{ data: emp }, { data: sert }, { data: tugas }, { data: hadir }, { data: peran }, { data: investor }, { data: lokasi }] = await Promise.all([
     qe,
     ctx.sb.from("certificates").select("employee_id, jenis, berlaku_sampai").lte("berlaku_sampai", batas),
     ctx.sb.from("assignments").select("employee_id, sites(nama)").lte("tanggal_mulai", hariIni).or(`tanggal_selesai.is.null,tanggal_selesai.gte.${hariIni}`),
     ctx.sb.from("attendance").select("employee_id").eq("jenis", "masuk").gte("waktu_server", `${hariIni}T00:00:00+07:00`),
     hr ? ctx.sb.from("user_roles").select("employee_id, role") : Promise.resolve({ data: [] as { employee_id: string; role: string }[] }),
     hr ? ctx.admin.from("investors").select("employee_id") : Promise.resolve({ data: [] as { employee_id: string }[] }),
+    hr ? ctx.admin.from("sites").select("id, nama, projects(status)").order("nama") : Promise.resolve({ data: [] }),
   ]);
   const investorSet = new Set((investor ?? []).map((i) => i.employee_id as string));
   const hadirSet = new Set((hadir ?? []).map((h) => h.employee_id));
@@ -44,7 +46,7 @@ export default async function HalamanTim({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <Kepala judul="Karyawan" keterangan={`${daftar.length} karyawan ${nonaktif ? "termasuk nonaktif" : "aktif"}. Sertifikat yang habis dalam 30 hari ditandai. Klik nama untuk mengubah data dan sertifikat.`} aksi={<TombolUnduh href="/api/kantor/ekspor/karyawan" />} />
+      <Kepala judul="Karyawan" keterangan={`${daftar.length} karyawan ${nonaktif ? "termasuk nonaktif" : "aktif"}. Sertifikat yang habis dalam 30 hari ditandai. Klik nama untuk mengubah data dan sertifikat.`} aksi={<>{hr && <TambahOrang lokasi={((lokasi ?? []) as { id: string; nama: string }[]).map((l) => ({ id: l.id, nama: l.nama }))} />}<TombolUnduh href="/api/kantor/ekspor/karyawan" /></>} />
       <form className="mb-5 flex flex-wrap items-center gap-3" role="search">
         <input
           name="q"
@@ -134,34 +136,6 @@ export default async function HalamanTim({ searchParams }: { searchParams: Promi
           </div>
         )}
       </Bagian>
-      {hr && (
-        <div className="mt-5">
-          <Bagian judul="Karyawan baru" keterangan="Setelah tersimpan, beri peran dan kata sandi aplikasi di Akun dan akses.">
-            <FormAksi
-              aksi="karyawan_tambah"
-              tetap={{ jenis: "internal" }}
-              bisaTutup="Tambah karyawan"
-              tombol="Simpan karyawan"
-              berhasil="Karyawan tersimpan"
-              isian={[
-                { nama: "nama", label: "Nama lengkap", wajib: true },
-                { nama: "nik", label: "NIK karyawan" },
-                { nama: "noHp", label: "Nomor HP", tipe: "hp", wajib: true, petunjuk: "Dipakai untuk masuk aplikasi, contoh 0812xxxx" },
-                { nama: "email", label: "Email kantor", tipe: "email" },
-                { nama: "jabatan", label: "Jabatan" },
-                {
-                  nama: "statusKontrak",
-                  label: "Status kontrak",
-                  tipe: "pilih",
-                  wajib: true,
-                  bawaan: "pkwt",
-                  opsi: Object.entries(KONTRAK).filter(([k]) => k !== "eksternal").map(([nilai, label]) => ({ nilai, label })),
-                },
-              ]}
-            />
-          </Bagian>
-        </div>
-      )}
     </>
   );
 }

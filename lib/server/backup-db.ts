@@ -1,7 +1,7 @@
 import { naikkanVersiMutasi } from "../cloudflare/bindings.ts";
 import { ekstrakBindingDariEnv } from "../cloudflare/env.ts";
 
-export type SumberBackup = "cron-harian" | "unduh-direktur" | "sebelum-pulih";
+export type SumberBackup = "cron-harian" | "unduh-direktur" | "sebelum-pulih" | "sebelum-kosong";
 
 export interface RingkasanBackup {
   key: string;
@@ -76,7 +76,8 @@ export async function buatDanSimpanBackup(
 
   const gzipBytes = await kompresGzip(jsonTeks);
   // Cadangan sebelum pemulihan punya nama sendiri supaya tidak tertimpa cadangan harian.
-  const key = sumber === "sebelum-pulih" ? `backup/db-sebelum-pulih-${dibuatPada.replace(/[:.]/g, "-")}.json.gz` : `backup/db-${tanggal}.json.gz`;
+  // Cadangan sebelum pengosongan berada di luar awalan `backup/db-`, jadi tidak ikut dibersihkan setelah 14 hari.
+  const key = sumber === "sebelum-kosong" ? `backup/sebelum-kosong-${dibuatPada.replace(/[:.]/g, "-")}.json.gz` : sumber === "sebelum-pulih" ? `backup/db-sebelum-pulih-${dibuatPada.replace(/[:.]/g, "-")}.json.gz` : `backup/db-${tanggal}.json.gz`;
 
   await media.put(key, gzipBytes, {
     httpMetadata: { contentType: "application/gzip" },

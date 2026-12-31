@@ -2,17 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-
-function acak(): string {
-  const huruf = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
-  const angka = "23456789";
-  const semua = huruf + angka;
-  const b = new Uint32Array(12);
-  crypto.getRandomValues(b);
-  let s = Array.from(b, (x) => semua[x % semua.length]).join("");
-  s = s.slice(0, 10) + huruf[b[10] % huruf.length] + angka[b[11] % angka.length];
-  return s;
-}
+import { sandiAcak } from "@/lib/sandi-acak";
 
 /** Terbitkan atau atur ulang kata sandi. Sandi hanya tampil sekali untuk diserahkan langsung. */
 export function FormSandi({ employeeId, nama, sudahAda }: { employeeId: string; nama: string; sudahAda: boolean }) {
@@ -56,7 +46,7 @@ export function FormSandi({ employeeId, nama, sudahAda }: { employeeId: string; 
   }
   if (!buka) {
     return (
-      <button type="button" onClick={() => { setBuka(true); setSandi(acak()); }} className="tombol tombol-kedua !min-h-9 !px-3.5 text-label">
+      <button type="button" onClick={() => { setBuka(true); setSandi(sandiAcak()); }} className="tombol tombol-kedua !min-h-9 !px-3.5 text-label">
         {sudahAda ? "Atur ulang sandi" : "Buat akun"}
       </button>
     );
@@ -70,7 +60,7 @@ export function FormSandi({ employeeId, nama, sudahAda }: { employeeId: string; 
           aria-label={`Kata sandi baru untuk ${nama}`}
           className="h-9 flex-1 rounded-lg border border-garis px-3 font-mono text-label focus:border-aksen focus:outline-none"
         />
-        <button type="button" onClick={() => setSandi(acak())} className="px-1 text-[12px] text-aksen">
+        <button type="button" onClick={() => setSandi(sandiAcak())} className="px-1 text-[12px] text-aksen">
           Acak
         </button>
       </div>

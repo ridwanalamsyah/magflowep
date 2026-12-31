@@ -5,6 +5,9 @@ import { z } from "zod";
 import { zTanggal, zWaktu } from "@/lib/tanggal-sah";
 import { zonaDariTitik } from "@/lib/tempat";
 import { setujuiLokasiBaru, tolakLokasiBaru } from "@/lib/server/lokasi-baru";
+import { bacaFiturMati, KUNCI_FITUR } from "@/lib/fitur-aplikasi";
+import { rapikanHp } from "@/lib/nomor-hp";
+import { buatProyek, tambahOrang } from "@/lib/server/siapkan";
 import { cariTempat } from "@/lib/server/tempat";
 import { cocokkanMutasi, parseMutasiCsv } from "@/lib/rekonsiliasi";
 import { KATEGORI_BARANG, ringkasBarang, totalHarga, totalModal, tulisQty, type KategoriBarang } from "@/lib/barang";
@@ -41,6 +44,16 @@ const tanggal = zTanggal;
 const zZona = z.enum(["otomatis", "Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"]).optional().transform((v) => (v === "otomatis" ? undefined : v));
 
 /** Semua tindakan Panel Kantor dan Portal Klien; dipakai rute mutasi dan Asisten AI. */
+/** Orang baru: cukup nama dan nomor HP. Kata sandi diisi bila akun aplikasinya langsung dibuat. */
+const zOrang = z.object({
+  nama: teks(120),
+  noHp: z.string().trim().transform(rapikanHp).pipe(z.string().regex(/^\+\d{9,15}$/, "Nomor HP tidak valid")),
+  jabatan: z.string().trim().max(120).optional(),
+  statusKontrak: z.enum(["tetap", "pkwt", "harian", "eksternal"]).default("pkwt"),
+  peran: z.enum(["teknisi", "site_lead", "hse"]).default("teknisi"),
+  sandi: z.string().min(10, "Kata sandi minimal 10 karakter").max(72).regex(/[A-Za-z]/, "Kata sandi harus memuat huruf").regex(/\d/, "Kata sandi harus memuat angka").optional(),
+});
+
 export const SKEMA = {
   pengajuan_putuskan: z.object({
     objek: z.enum(["requests", "attendance", "reimbursements", "devices"]),
@@ -229,14 +242,20 @@ export const SKEMA = {
   }),
   lokasi_baru_tolak: z.object({ id: uuid, alasan: teks(300) }),
   proyek_buat: z.object({
-    kode: z.string().trim().min(3).max(40),
+    kode: z.string().trim().min(3).max(40).optional(),
     nama: teks(200),
     klien: teks(160),
-    nilaiKontrak: z.number().int().min(0),
+    nilaiKontrak: z.number().int().min(0).default(0),
     modalDisetor: z.number().int().min(0).max(1_000_000_000_000).nullable().optional(),
     mulai: zTanggal.optional(),
     selesai: zTanggal.optional(),
+    lat: z.coerce.number().min(-11).max(6.5).optional(),
+    lng: z.coerce.number().min(94).max(141.5).optional(),
+    radius: z.coerce.number().int().min(30).max(2000).default(150),
+    orang: z.array(zOrang).max(30).optional(),
   }),
+  orang_tambah: z.object({ siteId: uuid.nullable().optional(), orang: z.array(zOrang).min(1).max(30) }),
+  fitur_aplikasi: z.object({ kunci: z.string().refine((k) => KUNCI_FITUR.has(k), "Fitur tidak dikenal."), nyala: z.boolean() }),
   gaji_atur: z.object({
     employeeId: uuid,
     gajiPokok: z.number().int().min(0),
@@ -1561,18 +1580,22 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
       return { id: d.id };
     }
 
-    case "proyek_buat": {
-      wajibPeran(ctx, ["direktur"]);
-      const d = data as D<"proyek_buat">;
-      if (d.mulai && d.selesai && d.selesai < d.mulai) throw new GalatApi(422, "Tanggal selesai sebelum tanggal mulai.", "data_tidak_valid");
-      const { data: pr, error } = await ctx.admin
-        .from("projects")
-        .insert({ kode: d.kode.toUpperCase(), nama: d.nama, klien: d.klien, nilai_kontrak: d.nilaiKontrak, modal_disetor: d.modalDisetor || null, mulai: d.mulai ?? null, selesai: d.selesai ?? null, status: "rencana" })
-        .select("id, kode")
-        .single();
-      if (error || !pr) galatDb(error, "Proyek gagal dibuat.");
-      await catatAudit(ctx, "PROYEK_BUAT", "projects", pr);
-      return { id: pr.id, nomor: pr.kode };
+    case "proyek_buat":
+      return buatProyek(ctx, data as D<"proyek_buat">);
+
+    case "orang_tambah":
+      return tambahOrang(ctx, data as D<"orang_tambah">);
+
+    case "fitur_aplikasi": {
+      wajibPeran(ctx, ["hr", "direktur"]);
+      const d = data as D<"fitur_aplikasi">;
+      const { data: p } = await ctx.admin.from("profil_perusahaan").select("fitur_mati").maybeSingle();
+      const mati = bacaFiturMati(p?.fitur_mati).filter((k) => k !== d.kunci);
+      if (!d.nyala) mati.push(d.kunci);
+      const { error } = await ctx.admin.from("profil_perusahaan").update({ fitur_mati: JSON.stringify(mati) }).eq("id", true);
+      if (error) galatDb(error, "Pilihan gagal disimpan.");
+      await catatAudit(ctx, d.nyala ? "FITUR_NYALA" : "FITUR_MATI", "profil_perusahaan", d);
+      return {};
     }
 
     case "proyek_status": {

@@ -1,6 +1,6 @@
 import { TautanSiap } from "@/components/kantor/tautan-siap";
-import { FormAksi } from "@/components/kantor/aksi";
-import { Bagian, Kepala, Kosong, Lencana, TanpaAkses } from "@/components/kantor/ui";
+import { TambahProyek } from "@/components/kantor/form-siapkan";
+import { Kepala, Kosong, Lencana, TanpaAkses } from "@/components/kantor/ui";
 import { ProgresMiring } from "@/components/ui-moments";
 import { formatRupiahRingkas, formatTanggalPendek } from "@/lib/format";
 import { PeringatanRab } from "@/components/kantor/peringatan-rab";
@@ -40,9 +40,9 @@ export default async function DaftarProyek() {
 
   return (
     <>
-      <Kepala judul="Proyek" keterangan={ids ? "Proyek yang Anda pegang." : "Semua proyek perusahaan."} aksi={<TombolUnduh href="/api/kantor/ekspor/proyek" />} />
+      <Kepala judul="Proyek" keterangan={ids ? "Proyek yang Anda pegang." : "Semua proyek perusahaan."} aksi={<>{direktur && <TambahProyek kode={kodeBaru} klien={await saranKlien(ctx)} />}<TombolUnduh href="/api/kantor/ekspor/proyek" /></>} />
       {daftar.length === 0 ? (
-        <Kosong>Belum ada proyek yang ditautkan ke akun Anda.</Kosong>
+        <Kosong>{direktur ? "Belum ada proyek. Tekan Tambah proyek untuk mengisi yang pertama." : "Belum ada proyek yang ditautkan ke akun Anda."}</Kosong>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {daftar.map((p) => {
@@ -84,28 +84,6 @@ export default async function DaftarProyek() {
               </TautanSiap>
             );
           })}
-        </div>
-      )}
-      {direktur && (
-        <div className="mt-6">
-          <Bagian judul="Proyek baru" keterangan="Proyek baru berstatus Rencana. Tambahkan site dan tim dari halaman proyek.">
-            <FormAksi
-              aksi="proyek_buat"
-              bisaTutup="Tambah proyek"
-              tombol="Simpan proyek"
-              berhasil="Proyek tersimpan"
-              isian={[
-                { nama: "kode", label: "Kode proyek", wajib: true, bawaan: kodeBaru, petunjuk: "Terisi otomatis, boleh diganti." },
-                { nama: "klien", label: "Klien", wajib: true, saran: await saranKlien(ctx) },
-                { nama: "nama", label: "Nama proyek", wajib: true, lebar: "penuh" },
-                { nama: "nilaiKontrak", label: "Nilai kontrak (Rp)", tipe: "rupiah", wajib: true },
-                { nama: "modalDisetor", label: "Modal disetor (Rp)", tipe: "rupiah", petunjuk: "Modal awal dari perusahaan dan investor. Kosongkan bila sama dengan RAB." },
-                { nama: "mulai", label: "Mulai", tipe: "tanggal" },
-                { nama: "selesai", label: "Target selesai", tipe: "tanggal" },
-                { nama: "foto", label: "Foto proyek", tipe: "foto", lebar: "penuh", petunjuk: "Boleh lebih dari satu, paling banyak 12. Yang pertama menjadi sampul." },
-              ]}
-            />
-          </Bagian>
         </div>
       )}
     </>

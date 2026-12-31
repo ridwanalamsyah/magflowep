@@ -290,6 +290,44 @@ export class MagflowSqliteDO extends DurableObject<CloudflareEnv> {
     return { baris, dilewati };
   }
 
+  /**
+   * Menghapus isi semua tabel kecuali `tetap`, akun `simpan`, dan data orang itu di `milik`, dalam satu transaksi.
+   * Baris tersisa yang menunjuk data terhapus dilepas rujukannya, atau dihapus bila rujukannya wajib.
+   */
+  private kosongkan(simpan: string[], tetap: string[], milik: string[]): number {
+    const sql = this.ctx.storage.sql;
+    let dihapus = 0;
+    const hitung = () => this.buatDaftarTabel().reduce((n, t) => n + Number(sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${kutipId(t)}`).one().n), 0);
+    this.ctx.storage.transactionSync(() => {
+      const awal = hitung();
+      const daftar = JSON.stringify(simpan);
+      if (!Number(sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM employees e JOIN auth_users u ON u.id = e.auth_user_id WHERE e.id IN (SELECT value FROM json_each(?))", daftar).one().n)) throw new Error("Tidak ada akun yang tersisa.");
+      sql.exec("PRAGMA defer_foreign_keys = ON;");
+      const pemicu = sql.exec<{ name: string; sql: string }>("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL").toArray();
+      for (const t of pemicu) sql.exec(`DROP TRIGGER ${kutipId(t.name)}`);
+      const lewati = new Set([...tetap, ...milik, "employees", "auth_users", "auth_sessions"]);
+      for (const t of this.buatDaftarTabel()) if (!lewati.has(t)) sql.exec(`DELETE FROM ${kutipId(t)}`);
+      for (const t of milik) sql.exec(`DELETE FROM ${kutipId(t)} WHERE employee_id NOT IN (SELECT value FROM json_each(?))`, daftar);
+      sql.exec("DELETE FROM employees WHERE id NOT IN (SELECT value FROM json_each(?))", daftar);
+      sql.exec("DELETE FROM auth_sessions WHERE user_id NOT IN (SELECT auth_user_id FROM employees WHERE auth_user_id IS NOT NULL)");
+      sql.exec("DELETE FROM auth_users WHERE id NOT IN (SELECT auth_user_id FROM employees WHERE auth_user_id IS NOT NULL)");
+      for (let putaran = 0; ; putaran++) {
+        const yatim = sql.exec<{ table: string; rowid: number; fkid: number }>("PRAGMA foreign_key_check;").toArray();
+        if (!yatim.length) break;
+        if (putaran === 10) throw new Error(`Relasi data tidak lengkap (${yatim.length} baris).`);
+        for (const y of yatim) {
+          const kol = sql.exec<{ id: number; from: string }>(`PRAGMA foreign_key_list(${kutipId(y.table)})`).toArray().filter((k) => k.id === y.fkid).map((k) => k.from);
+          const wajib = sql.exec<{ name: string; notnull: number }>(`PRAGMA table_info(${kutipId(y.table)})`).toArray().some((k) => kol.includes(k.name) && k.notnull);
+          if (wajib) sql.exec(`DELETE FROM ${kutipId(y.table)} WHERE rowid = ?`, y.rowid);
+          else sql.exec(`UPDATE ${kutipId(y.table)} SET ${kol.map((k) => `${kutipId(k)} = NULL`).join(", ")} WHERE rowid = ?`, y.rowid);
+        }
+      }
+      for (const t of pemicu) sql.exec(t.sql);
+      dihapus = awal - hitung();
+    });
+    return dihapus;
+  }
+
   private cekBatasLajuSqlite(kunci: string, maks: number, jendelaMs: number): boolean {
     const sql = this.ctx.storage.sql;
     sql.exec(
@@ -366,6 +404,17 @@ export class MagflowSqliteDO extends DurableObject<CloudflareEnv> {
       try {
         const { tables } = (await request.json()) as { tables: TabelDump[] };
         return Response.json({ ok: true, ...this.pulihkan(tables) });
+      } catch (e) {
+        return Response.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 400 });
+      }
+    }
+
+    if (url.pathname === "/kosongkan" && request.method === "POST") {
+      await this.pastikanSkemaDanMigrasiApac();
+      this.terapkanMigrasi();
+      try {
+        const { simpan, tetap, milik } = (await request.json()) as { simpan: string[]; tetap: string[]; milik: string[] };
+        return Response.json({ ok: true, dihapus: this.kosongkan(simpan, tetap, milik) });
       } catch (e) {
         return Response.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 400 });
       }

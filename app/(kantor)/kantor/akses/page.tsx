@@ -1,3 +1,7 @@
+import { FiturAplikasi } from "@/components/kantor/fitur-aplikasi";
+import { Kosongkan } from "@/components/kantor/kosongkan";
+import { bacaFiturMati } from "@/lib/fitur-aplikasi";
+import { muatRingkasKosongkan } from "@/lib/server/kosongkan";
 import Link from "next/link";
 import { Kelola } from "@/components/kantor/kelola";
 import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
@@ -27,6 +31,9 @@ const PERUBAHAN: Record<string, string> = {
   DRIVE_PUTUS: "Google Drive diputus",
   DRIVE_ATUR: "Pilihan arsip Google Drive diubah",
   DRIVE_SIMPAN: "Berkas disimpan ke Google Drive",
+  KOSONGKAN_DATA: "Data dikosongkan",
+  FITUR_MATI: "Fitur aplikasi dimatikan",
+  FITUR_NYALA: "Fitur aplikasi dinyalakan",
   PULIHKAN_DATABASE: "Data dipulihkan dari cadangan",
   UNDUH_BACKUP_DATABASE: "Cadangan data diunduh",
   ADMIN_BUAT: "Akun admin dibuat",
@@ -49,6 +56,17 @@ export default async function AksesKantor({ searchParams }: { searchParams: Prom
   const { tab: t, drive } = await searchParams;
   const tab = t === "klien" ? "klien" : t === "riwayat" ? "riwayat" : "karyawan";
   const direktur = punyaGlobal(ctx, ["direktur"]);
+  if (t === "aplikasi") {
+    const { data: p } = await ctx.admin.from("profil_perusahaan").select("fitur_mati").maybeSingle();
+    return (
+      <>
+        <KepalaAkses tab="aplikasi" direktur={direktur} />
+        <Bagian judul="Fitur aplikasi" keterangan="Matikan yang belum dipakai supaya menu di HP lebih ringkas. Datanya tetap tersimpan dan bisa dinyalakan lagi kapan saja. Absen, laporan harian, laporan kecelakaan, dan SOS selalu menyala.">
+          <FiturAplikasi mati={bacaFiturMati(p?.fitur_mati)} />
+        </Bagian>
+      </>
+    );
+  }
   if (t === "cadangan" && direktur) return <Cadangan ctx={ctx} hasil={drive} />;
   if (t === "gangguan" && direktur) return <Gangguan ctx={ctx} />;
 
@@ -294,6 +312,7 @@ function KepalaAkses({ tab, direktur }: { tab: string; direktur: boolean }) {
           { id: "karyawan", label: "Karyawan", href: "/kantor/akses" },
           { id: "klien", label: "Klien", href: "/kantor/akses?tab=klien" },
           { id: "riwayat", label: "Riwayat perubahan", href: "/kantor/akses?tab=riwayat" },
+          { id: "aplikasi", label: "Fitur aplikasi", href: "/kantor/akses?tab=aplikasi" },
           ...(direktur ? [{ id: "cadangan", label: "Cadangan data", href: "/kantor/akses?tab=cadangan" }, { id: "gangguan", label: "Gangguan", href: "/kantor/akses?tab=gangguan" }] : []),
         ]}
       />
@@ -354,6 +373,9 @@ async function Cadangan({ ctx, hasil }: { ctx: Awaited<ReturnType<typeof konteks
         </Bagian>
         <Bagian judul="Pulihkan dari cadangan" keterangan="Pakai hanya bila data hilang atau rusak. Isi panel kembali seperti saat cadangan dibuat.">
           <Pulihkan />
+        </Bagian>
+        <Bagian judul="Mulai dengan data asli" keterangan="Menghapus data percobaan di panel, portal, dan aplikasi. Cadangan penuh dibuat dulu dan bisa dipulihkan.">
+          <Kosongkan {...(await muatRingkasKosongkan(ctx))} />
         </Bagian>
       </div>
     </>

@@ -598,5 +598,11 @@ export const MIGRASI: readonly { id: string; sql: readonly string[] }[] = [
       "CREATE INDEX IF NOT EXISTS idx_lokasi_baru_absen ON lokasi_baru_absen(employee_id, tanggal);",
       "CREATE INDEX IF NOT EXISTS idx_lokasi_baru_absen_lokasi ON lokasi_baru_absen(lokasi_id);"
     ]
+  },
+  {
+    "id": "0031_fitur_aplikasi",
+    "sql": [
+      "ALTER TABLE profil_perusahaan ADD COLUMN fitur_mati TEXT NOT NULL DEFAULT '[\"periksa\"]' CHECK (json_valid(fitur_mati));"
+    ]
   }
 ];

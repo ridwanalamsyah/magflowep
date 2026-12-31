@@ -62,7 +62,7 @@ const TINDAKAN: Record<string, Tindakan> = {
   dana_putuskan: { judul: "Putuskan dana operasional", peran: J, halaman: "/kantor/dana", tabel: "dana_operasional", peka: true },
   permintaan_putuskan: { judul: "Putuskan permintaan barang", peran: P, halaman: "/kantor/gudang?tab=permintaan", tabel: "material_requests", peka: true },
   // Proyek
-  proyek_buat: { judul: "Buat proyek", peran: ["direktur"], halaman: "/kantor/proyek", catatan: "nilaiKontrak rupiah penuh, 0 bila belum diketahui" },
+  proyek_buat: { judul: "Buat proyek", peran: ["direktur"], halaman: "/kantor/proyek", catatan: "wajib hanya nama dan klien; nilaiKontrak rupiah penuh, jangan isi kode, lat, lng, orang" },
   proyek_ubah: { judul: "Ubah proyek", peran: P, halaman: (d) => `/kantor/proyek/${d.id}`, tabel: "projects", catatan: "kirim semua isian, termasuk yang tidak berubah" },
   proyek_status: { judul: "Ubah status proyek", peran: P, halaman: (d) => `/kantor/proyek/${d.id}`, tabel: "projects" },
   site_buat: { judul: "Tambah site", peran: P, halaman: proyek("tim"), catatan: "minta tautan bagikan dari Google Maps dan isikan ke tautanPeta; jangan pernah mengira-ngira titik atau meminta koordinat" },
