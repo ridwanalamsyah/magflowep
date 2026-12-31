@@ -12,7 +12,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const x = LAYANAN.find((l) => l.slug === slug);
   if (!x) return { title: "Layanan tidak ditemukan", robots: { index: false } };
-  return { title: x.nama[0], description: x.ringkas[0], openGraph: { title: x.judul[0], description: x.ringkas[0], images: [x.foto] } };
+  return { title: { absolute: `${x.nama[0]} · PT. Magflow Elektrindo Persada` }, description: x.ringkas[0], openGraph: { title: x.judul[0], description: x.ringkas[0], images: [x.foto] } };
 }
 
 export default async function HalamanDetailLayanan({ params }: Props) {

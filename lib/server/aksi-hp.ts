@@ -104,6 +104,11 @@ export async function kabari(
     .insert(tujuan.map((employee_id) => ({ employee_id, kategori, judul, isi, tautan: tautan ?? null })));
 }
 
+/** Kabar dari lapangan untuk site lead dan PM proyek itu, supaya keduanya tahu tanpa membuka aplikasi. */
+export async function kabariPemimpin(ctx: Konteks, projectId: string, judul: string, isi: string, tautan?: string) {
+  await kabari(ctx, await penerimaProyek(ctx.admin, projectId, ["site_lead", "pm"]), "tugas", judul, isi, tautan);
+}
+
 async function nomor(ctx: Konteks, awalan: string): Promise<string> {
   const { data, error } = await ctx.admin.rpc("nomor_dokumen", { p_awalan: awalan });
   if (error || !data) throw new GalatApi(500, "Nomor dokumen gagal dibuat.", "galat_server");
@@ -201,6 +206,9 @@ const absen: Penangan<"absen"> = async (ctx, d) => {
     // Absen site lead dikonfirmasi project manager, bukan sesama site lead.
     const lead = await penyetujuUntuk(ctx, site.project_id, berkeliling ? ["pm"] : ["site_lead", "pm"]);
     await kabari(ctx, lead, "persetujuan", "Absen di luar area", `${ctx.pegawai.nama} absen ${d.jenis} ${jarakSingkat(Number(att.jarak_m ?? 0))} dari ${site.nama}: ${d.alasanLuarArea ?? "-"}`, "/kantor");
+  } else if (!manajer) {
+    const atasan = await penerimaProyek(ctx.admin, site.project_id, berkeliling ? ["pm"] : ["site_lead"]);
+    await kabari(ctx, atasan, "tugas", `${ctx.pegawai.nama} absen ${d.jenis}`, `Di ${site.nama}.`, "/kantor/tim?tab=absensi");
   }
   if (!d.wajahCocok) {
     const hr = await penerimaProyek(ctx.admin, null, ["hr"]);
@@ -418,7 +426,7 @@ const insiden: Penangan<"insiden"> = async (ctx, d) => {
     .select("id")
     .single();
   if (error || !data) galatDb(error, "Laporan insiden gagal disimpan.");
-  const hse = await penerimaProyek(ctx.admin, site.project_id, ["hse", "pm"]);
+  const hse = await penerimaProyek(ctx.admin, site.project_id, ["hse", "site_lead", "pm"]);
   await kabari(
     ctx, hse, "k3",
     d.cedera ? "Insiden dengan cedera" : "Laporan insiden",
@@ -439,7 +447,7 @@ const inspeksi: Penangan<"inspeksi"> = async (ctx, d) => {
   if (error || !data) galatDb(error, "Inspeksi gagal disimpan.");
   const gagal = d.butir.filter((b) => !b.ok);
   if (gagal.length) {
-    const hse = await penerimaProyek(ctx.admin, site.project_id, ["hse"]);
+    const hse = await penerimaProyek(ctx.admin, site.project_id, ["hse", "site_lead"]);
     await kabari(ctx, hse, "k3", "Temuan inspeksi", `${site.nama}: ${gagal.map((b) => b.butir).join(", ")}`);
   }
   return { id: data.id };
@@ -481,6 +489,7 @@ const laporan: Penangan<"laporan"> = async (ctx, d) => {
     if (error || !data) galatDb(error, "Laporan gagal dikirim.");
     id = data.id as string;
   }
+  await kabariPemimpin(ctx, site.project_id, `Laporan harian ${ctx.pegawai.nama}`, `${site.nama}, progres ${d.progresPersen}%: ${d.uraian.slice(0, 120)}`, `/kantor/proyek/${site.project_id}?tab=laporan`);
   return { id };
 };
 
@@ -587,6 +596,7 @@ const temuan: Penangan<"temuan"> = async (ctx, d) => {
     .select("id, nomor")
     .single();
   if (error || !data) galatDb(error, "Temuan gagal disimpan.");
+  await kabariPemimpin(ctx, d.projectId, `Temuan baru ${data.nomor}`, `${ctx.pegawai.nama}: ${d.judul}`, `/kantor/proyek/${d.projectId}?tab=mutu`);
   return { id: data.id, nomor: data.nomor };
 };
 
@@ -674,7 +684,9 @@ async function potongCuti(ctx: Konteks, rq: { mulai: unknown; selesai: unknown; 
 const timesheet_berkas: Penangan<"timesheet_berkas"> = async (ctx, d) => {
   const site = await siteSaya(ctx, d.siteId);
   fotoMilik(ctx, d.berkas);
-  return simpanTimesheet(ctx, { siteId: site.id, berkas: d.berkas, teks: d.teks });
+  const hasil = await simpanTimesheet(ctx, { siteId: site.id, berkas: d.berkas, teks: d.teks });
+  await kabariPemimpin(ctx, site.project_id, "Timesheet baru", `${ctx.pegawai.nama} mengirim timesheet ${site.nama}.`, `/kantor/proyek/${site.project_id}?tab=laporan`);
+  return hasil;
 };
 
 const jadwal_ubah: Penangan<"jadwal_ubah"> = (ctx, d) => ajukanJadwal(ctx, d);
@@ -875,7 +887,7 @@ export async function simpanUji(
     .single();
   if (error || !data) galatDb(error, "Hasil uji gagal disimpan.");
   if (tpl) await ctx.admin.from("test_templates").update({ dipakai: Number(tpl.dipakai ?? 0) + 1 }).eq("id", tpl.id);
-  const pemeriksa = await penerimaProyek(ctx.admin, site.project_id, ["pm"]);
+  const pemeriksa = await penerimaProyek(ctx.admin, site.project_id, ["site_lead", "pm"]);
   await kabari(ctx, pemeriksa, "tugas", "Laporan uji perlu diperiksa", `${nama} di ${site.nama}: ${lulus ? "lulus" : "perlu tindak lanjut"}. Klien melihatnya setelah Anda bagikan.`, `/kantor/proyek/${site.project_id}?tab=mutu`);
   return { id: data!.id as string, kode, lulus, hasil };
 }

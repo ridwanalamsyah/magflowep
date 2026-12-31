@@ -5,9 +5,11 @@ import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
@@ -20,18 +22,32 @@ import id.magflow.fieldops.data.Beranda
 import id.magflow.fieldops.data.Sesi
 
 object Notifikasi {
-    private const val KANAL_UMUM = "umum"
-    private const val KANAL_K3 = "k3"
+    private const val KANAL_UMUM = "kabar"
+    private const val KANAL_K3 = "darurat"
     private const val KANAL_PENGINGAT = "pengingat"
     private const val ID_PENGINGAT = 7001
+    private const val ID_COBA = 7002
 
     fun siapkanKanal(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(KANAL_UMUM, "Tugas & persetujuan", NotificationManager.IMPORTANCE_DEFAULT))
+        // Bunyi dan tingkat kanal terkunci sejak pertama dibuat, jadi kanal lama yang nyaris tak terdengar diganti yang baru.
+        listOf("umum", "k3").forEach { nm.deleteNotificationChannel(it) }
+        val bunyi = Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/${R.raw.tring}")
+        val atribut = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        nm.createNotificationChannel(
+            NotificationChannel(KANAL_UMUM, "Kabar tim & persetujuan", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(bunyi, atribut)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 180, 120, 180)
+            },
+        )
         nm.createNotificationChannel(NotificationChannel(KANAL_PENGINGAT, "Pengingat absen", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(
             NotificationChannel(KANAL_K3, "Darurat & K3", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "SOS, insiden, dan peringatan petir"
+                setSound(bunyi, atribut)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 500, 200, 500, 200, 500)
             },
         )
     }
@@ -73,6 +89,15 @@ object Notifikasi {
         runCatching { NotificationManagerCompat.from(context).notify(ID_PENGINGAT, n) }
     }
 
+    /** Contoh kabar supaya pemakai bisa memastikan bunyi dan getarnya terdengar. */
+    fun coba(context: Context) {
+        val n = NotificationCompat.Builder(context, KANAL_UMUM).setSmallIcon(R.drawable.ic_notif).setColor(0xFF15499A.toInt())
+            .setContentTitle("Notifikasi menyala").setContentText("Kabar dari tim akan berbunyi seperti ini.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setTimeoutAfter(60_000L).build()
+        if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return bukaPengaturan(context)
+        runCatching { NotificationManagerCompat.from(context).notify(ID_COBA, n) }
+    }
+
     /** Tampilkan notifikasi server yang belum pernah ditampilkan di HP ini. */
     fun tampilkanBaru(context: Context, sesi: Sesi, b: Beranda) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
@@ -87,7 +112,7 @@ object Notifikasi {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val nm = NotificationManagerCompat.from(context)
-        baru.take(5).forEach { n ->
+        baru.take(5).forEachIndexed { i, n ->
             val kanal = if (n.kategori == "k3") KANAL_K3 else KANAL_UMUM
             val notif = NotificationCompat.Builder(context, kanal)
                 .setSmallIcon(R.drawable.ic_notif)
@@ -97,7 +122,9 @@ object Notifikasi {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(n.isi))
                 .setContentIntent(buka)
                 .setAutoCancel(true)
-                .setPriority(if (kanal == KANAL_K3) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                // Beberapa kabar sekaligus cukup berbunyi sekali; darurat selalu berbunyi.
+                .setSilent(i > 0 && kanal != KANAL_K3)
                 .build()
             runCatching { nm.notify(n.id.hashCode(), notif) }
         }

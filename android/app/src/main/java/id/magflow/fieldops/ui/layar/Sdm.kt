@@ -267,12 +267,12 @@ fun LayarPengajuan() {
             Kartu {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${JENIS_PENGAJUAN.firstOrNull { it.first == p.jenis }?.second ?: "Perjalanan dinas"}${p.jam?.let { " $it jam" } ?: ""}",
+                        "${JENIS_PENGAJUAN.firstOrNull { it.first == p.jenis }?.second ?: "Perjalanan dinas"}${p.jam?.let { " ${it.toString().removeSuffix(".0").replace('.', ',')} jam" } ?: ""}",
                         style = MaterialTheme.typography.titleMedium, color = Warna.Navy, modifier = Modifier.weight(1f),
                     )
                     LencanaStatus(if (batal) "dibatalkan" else p.status)
                 }
-                Text("${Waktu.tanggal(p.mulai)}${p.selesai?.let { " sampai ${Waktu.tanggal(it)}" } ?: ""}${p.alasan?.let { ", $it" } ?: ""}", style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("${Waktu.tanggal(p.mulai)}${p.selesai?.let { Waktu.tanggal(it) }?.takeIf { it != Waktu.tanggal(p.mulai) }?.let { " sampai $it" } ?: ""}${p.alasan?.let { ", $it" } ?: ""}", style = MaterialTheme.typography.bodySmall, color = Warna.TeksSamar, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (p.status == "menunggu" && !batal) {
                     TextButton(onClick = {
                         dibatalkan[p.id] = true
@@ -730,6 +730,8 @@ fun LayarAkun(mulaiKeluar: Boolean = false) {
             BarisSaklar("Mode lapangan", lapangan, { w.sesi.setModeLapangan(it) }, "Huruf besar dan kontras tinggi")
             BarisSaklar("Ingatkan absen", pengingat, { pengingat = it; w.sesi.pengingatAbsen = it; Pengingat.jadwalkan(ctx, w) }, "Sebelum jam masuk dan sesudah jam pulang")
             if (bisaBiometrik) BarisSaklar("Buka dengan sidik jari", biometrik, { biometrik = it; w.sesi.biometrikAktif = it })
+            BarisMenu(null, "Coba bunyi notifikasi", "Pastikan volume notifikasi HP tidak nol", { InfoNotif.coba(ctx) })
+            Pemisah()
             BarisMenu(null, "Wajah terdaftar", "Daftar ulang lewat HR") {
                 Text("${b.profil.wajahTerdaftar.size.coerceAtLeast(w.sesi.wajahTersimpan().size)} dari 3 arah", style = MaterialTheme.typography.bodyMedium, color = Warna.TeksRedup)
             }

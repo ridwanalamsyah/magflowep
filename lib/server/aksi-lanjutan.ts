@@ -571,6 +571,6 @@ export async function buatPermintaan(
     .select("id, nomor")
     .single();
   if (error || !row) galatDb(error, "Permintaan gagal dibuat.");
-  await kabari(ctx, await penerimaProyek(ctx.admin, d.projectId, ["pm"]), "persetujuan", `Permintaan barang ${row!.nomor}`, `${ctx.pegawai.nama}: ${d.barang.length} barang${d.dibutuhkan ? `, dibutuhkan ${d.dibutuhkan}` : ""}.`, "/kantor/gudang?tab=permintaan");
+  await kabari(ctx, await penerimaProyek(ctx.admin, d.projectId, ["site_lead", "pm"]), "persetujuan", `Permintaan barang ${row!.nomor}`, `${ctx.pegawai.nama}: ${d.barang.length} barang${d.dibutuhkan ? `, dibutuhkan ${d.dibutuhkan}` : ""}.`, "/kantor/gudang?tab=permintaan");
   return { id: row!.id as string, nomor: row!.nomor as string };
 }

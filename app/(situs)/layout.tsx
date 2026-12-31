@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { BahasaProvider } from "@/components/situs/BahasaContext";
+import { JejakHalaman } from "@/components/situs/JejakHalaman";
+import { LAYANAN } from "@/components/situs/isi-layanan";
+import { PANDUAN } from "@/components/situs/isi-panduan";
 import "./situs.css";
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://magflow.co.id").replace(/\/+$/, "");
@@ -8,6 +11,7 @@ export const metadata: Metadata = {
  metadataBase: new URL(SITE_URL),
  // "./" mengikuti alamat halaman masing-masing, tanpa parameter seperti ?utm.
  alternates: { canonical: "./" },
+ applicationName: "Magflow Elektrindo",
  title: {
  absolute: "PT. Magflow Elektrindo Persada: Gardu Induk, Pengujian & PLTS",
  template: "%s · PT. Magflow Elektrindo Persada",
@@ -28,7 +32,7 @@ export const metadata: Metadata = {
  type: "website",
  locale: "id_ID",
  alternateLocale: ["en_US"],
- siteName: "PT. Magflow Elektrindo Persada",
+ siteName: "Magflow Elektrindo",
  title: "PT. Magflow Elektrindo Persada — Rekayasa Kelistrikan, T&C & PLTS",
  description:
  "Pengujian dan komisioning gardu induk 150–500 kV, instalasi PLTS, proteksi, dan pemeliharaan. 65+ proyek selesai bersama Siemens, PLN, PowerChina, dan Pertamina.",
@@ -49,6 +53,21 @@ export const metadata: Metadata = {
  images: ["/assets/og-cover.jpg"],
  },
 };
+
+// Nama inilah yang dipakai Google di atas alamat situs pada hasil pencarian.
+const JSON_LD_SITUS = {
+ "@context": "https://schema.org",
+ "@type": "WebSite",
+ name: "Magflow Elektrindo",
+ alternateName: ["PT. Magflow Elektrindo Persada", "Magflow", "magflow.co.id"],
+ url: `${SITE_URL}/`,
+ inLanguage: "id",
+};
+
+const ANAK: Record<string, string> = Object.fromEntries([
+ ...LAYANAN.map((l) => [`layanan/${l.slug}`, l.nama[0]]),
+ ...PANDUAN.map((p) => [`panduan/${p.slug}`, p.judul[0]]),
+]);
 
 const JSON_LD = {
  "@context": "https://schema.org",
@@ -90,6 +109,8 @@ export default function LayoutSitus({ children }: { children: React.ReactNode })
  type="application/ld+json"
  dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
  />
+ <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD_SITUS) }} />
+ <JejakHalaman situs={SITE_URL} anak={ANAK} />
  <BahasaProvider>{children}</BahasaProvider>
  </div>
  );

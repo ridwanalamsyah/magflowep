@@ -55,6 +55,8 @@ class Sinkron(context: Context, params: WorkerParameters) : CoroutineWorker(cont
         private const val KUNCI_CEPAT = "cepat"
         private const val NAMA_CEPAT = "pantau-cepat"
         private const val JEDA_CEPAT_MENIT = 5L
+        private const val JEDA_PEMIMPIN_MENIT = 2L
+        private val PEMIMPIN = setOf("site_lead", "pm", "hse", "hr", "direktur")
         private const val NAMA_SEKALI = "kirim-antrean"
         private const val NAMA_BERKALA = "pantau-berkala"
         private val kunci = Mutex()
@@ -94,10 +96,12 @@ class Sinkron(context: Context, params: WorkerParameters) : CoroutineWorker(cont
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAMA_BERKALA, ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
-        /** Kabar baru diperiksa tiap 5 menit di latar, lebih rapat dari batas 15 menit jadwal berkala Android. */
+        /** Kabar baru diperiksa tiap 2 menit untuk penerima kabar tim dan 5 menit untuk pekerja, lebih rapat dari batas 15 menit jadwal berkala Android. */
         fun pantauCepat(context: Context, aturan: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+            val peran = (context.applicationContext as MagflowApp).wadah.repo.beranda.value?.profil?.peran.orEmpty()
+            val jeda = if (peran.any { it in PEMIMPIN }) JEDA_PEMIMPIN_MENIT else JEDA_CEPAT_MENIT
             val req = OneTimeWorkRequestBuilder<Sinkron>()
-                .setInitialDelay(JEDA_CEPAT_MENIT, TimeUnit.MINUTES)
+                .setInitialDelay(jeda, TimeUnit.MINUTES)
                 .setInputData(workDataOf(KUNCI_BERKALA to true, KUNCI_CEPAT to true))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(NAMA_CEPAT, aturan, req)

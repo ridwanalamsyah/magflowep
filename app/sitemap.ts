@@ -9,7 +9,6 @@ export const dynamic = "force-dynamic";
 const BASE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://magflow.co.id").replace(/\/+$/, "");
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
   const routes = [
     { path: "", priority: 1.0 },
     { path: "/tc", priority: 0.95 },
@@ -33,7 +32,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return routes.map((r) => ({
     url: `${BASE}${r.path}`,
-    lastModified: now,
     changeFrequency: "weekly",
     priority: r.priority,
   }));

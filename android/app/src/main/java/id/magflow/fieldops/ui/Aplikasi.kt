@@ -79,6 +79,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import id.magflow.fieldops.Wadah
 import id.magflow.fieldops.data.Pengingat
+import androidx.work.ExistingWorkPolicy
 import id.magflow.fieldops.data.Sinkron
 import id.magflow.fieldops.data.StatusSesi
 import id.magflow.fieldops.ui.layar.*
@@ -144,7 +145,6 @@ private fun Aktif(w: Wadah, bukaDari: MutableStateFlow<String?>, onAktif: () -> 
     LaunchedEffect(Unit) {
         onAktif()
         Sinkron.jadwalkanBerkala(ctx)
-        Sinkron.pantauCepat(ctx)
         w.repo.segarkan()
         // Coba kirim langsung; antrean WorkManager tetap jadi cadangan bila gagal.
         if (!Sinkron.kirimLangsung(ctx)) Sinkron.mintaKirim(ctx)
@@ -154,6 +154,9 @@ private fun Aktif(w: Wadah, bukaDari: MutableStateFlow<String?>, onAktif: () -> 
         LayarMuatAwal(if (muat.memuat) null else muat.galat) { cakupan.launch { w.repo.segarkan() } }
         return
     }
+
+    // Jarak pemeriksaan di latar mengikuti peran, jadi dijadwalkan setelah perannya diketahui.
+    LaunchedEffect(data.profil.peran) { Sinkron.pantauCepat(ctx, ExistingWorkPolicy.REPLACE) }
 
     // Kabar baru langsung muncul, juga saat aplikasi sedang dibuka.
     LaunchedEffect(data.notifikasi) { Notifikasi.tampilkanBaru(ctx, w.sesi, data) }
