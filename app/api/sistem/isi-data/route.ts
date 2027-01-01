@@ -61,7 +61,11 @@ export const POST = tangani(async (req: Request) => {
     if (k[0]) cocok.set(o.n, k[0]);
   }
   const situs = await sql<{ id: string; project_id: string; kode: string; jam_masuk: string; jam_pulang: string }>("SELECT s.id, s.project_id, p.kode, s.jam_masuk, s.jam_pulang FROM sites s JOIN projects p ON p.id = s.project_id WHERE p.nama LIKE '%Cikarang Listri%ndo%'");
-  const [pelaku] = await sql<{ id: string }>("SELECT e.id FROM employees e JOIN user_roles r ON r.employee_id = e.id WHERE r.role = 'direktur' AND r.project_id IS NULL AND e.aktif = 1 AND (e.nama LIKE '%azhari%' OR e.email LIKE '%azhari%') LIMIT 1");
+  const direktur = await sql<{ id: string; nama: string }>("SELECT e.id, e.nama FROM employees e JOIN user_roles r ON r.employee_id = e.id WHERE r.role = 'direktur' AND r.project_id IS NULL AND e.aktif = 1 AND e.jenis = 'internal'");
+  // Akun direktur milik Azhari (kata pemilik), walau nama akunnya bisa berbeda.
+  const akunLain = direktur.filter((e) => ![...cocok.values()].some((c) => c.id === e.id));
+  if (!cocok.has("AZHARI") && akunLain.length === 1) cocok.set("AZHARI", ada.find((e) => e.id === akunLain[0].id)!);
+  const pelaku = direktur.find((e) => e.id === cocok.get("AZHARI")?.id);
   const jumlah = async () => {
     const o: Record<string, number> = {};
     for (const t of ["employees", "projects", "sites", "absen_manual", "attendance", "requests", "kasbon", "payroll_periods", "payroll_lines", "payroll_line_sites", "salary_components", "assignments"]) o[t] = Number((await sql<{ n: number }>(`SELECT count(*) AS n FROM ${t}`))[0].n);
@@ -71,10 +75,10 @@ export const POST = tangani(async (req: Request) => {
   const periode = await sql<{ bulan: string; status: string; n: number }>("SELECT bulan, status, (SELECT count(*) FROM payroll_lines l WHERE l.period_id = p.id) AS n FROM payroll_periods p WHERE bulan BETWEEN '2026-09-01' AND '2026-12-01'");
   const milikKita = new Set(d.gaji.map((g) => id("periode", g.bulan)));
   const periodeLain = (await sql<{ id: string; status: string }>("SELECT id, status FROM payroll_periods WHERE bulan BETWEEN '2026-09-01' AND '2026-12-01'")).filter((p) => !milikKita.has(p.id));
-  const wajibAda = d.orang.filter((o) => o.ada && !cocok.has(o.n)).length;
-  const siap = Boolean(pelaku) && situs.length === 1 && !wajibAda && !periodeLain.some((p) => p.status === "dikunci");
-  if (req.headers.get("x-periksa") === "ya" || !siap) {
-    return NextResponse.json({ ok: siap, cocok: cocok.size, wajibAda, lainnya: sebelum.length - cocok.size, situs: situs.map((s) => [s.jam_masuk, s.jam_pulang]), pelaku: Boolean(pelaku), periode, tutupBuku: profil?.n, jumlah: await jumlah() });
+  const wajibAda = d.orang.filter((o) => o.ada && !cocok.has(o.n)).map((o) => o.nama);
+  const siap = Boolean(pelaku) && situs.length === 1 && !wajibAda.length && !periodeLain.some((p) => p.status === "dikunci");
+  if (req.headers.get("x-periksa") === "ya" || !siap || !pelaku) {
+    return NextResponse.json({ ok: siap, cocok: [...cocok].map(([n, e]) => [n, e.nama]), wajibAda, direktur: direktur.map((e) => e.nama), lainnya: sebelum.filter((e) => ![...cocok.values()].some((c) => c.id === e.id)).map((e) => e.nama), situs: situs.map((s) => [s.jam_masuk, s.jam_pulang]), pelaku: Boolean(pelaku), periode, tutupBuku: profil?.n, jumlah: await jumlah() });
   }
 
   const cadangan = await buatDanSimpanBackup(env as CloudflareEnv, "sebelum-kosong");
