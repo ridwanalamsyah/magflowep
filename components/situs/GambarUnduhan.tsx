@@ -21,3 +21,17 @@ export function GambarAplikasi({ alt }: { alt: string }) {
     </div>
   );
 }
+
+/** Layar Absen Magflow di laptop, dengan nama contoh. */
+export function GambarAbsenLaptop({ alt }: { alt: string }) {
+  return (
+    <div role="img" aria-label={alt} className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-[#DCE5F1] md:aspect-auto md:h-full md:min-h-[380px]">
+      <div className="w-[84%] drop-shadow-[0_26px_28px_rgba(11,25,47,0.3)]">
+        <div className="mx-auto w-[90%] rounded-t-[12px] bg-[#0B192F] p-[1.8%] pb-[2.2%]">
+          <img src="/assets/unduhan/laptop-absen.webp" alt="" width={1280} height={720} className="block w-full rounded-[3px]" />
+        </div>
+        <div className="h-[10px] rounded-b-[10px] bg-[#AEB9C8] sm:h-[14px]" />
+      </div>
+    </div>
+  );
+}

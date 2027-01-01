@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { AntoraPageHeader, ShellSitus, URL_COMPRO } from "@/components/situs/ShellSitus";
-import { GambarAplikasi, GambarCompro } from "@/components/situs/GambarUnduhan";
+import { GambarAbsenLaptop, GambarAplikasi, GambarCompro } from "@/components/situs/GambarUnduhan";
 import { useBahasa } from "@/components/situs/BahasaContext";
 import { APK_DOWNLOAD_URL } from "@/components/situs/data";
 
@@ -34,6 +34,15 @@ export default function HalamanUnduhan() {
       utama: { href: APK_DOWNLOAD_URL, teks: isEn ? "Download APK" : "Unduh APK" },
       kedua: { href: "/aplikasi", teks: isEn ? "Install guide" : "Panduan pasang" },
     },
+    {
+      lebar: true,
+      gambar: <GambarAbsenLaptop alt={isEn ? "Absen Magflow on a laptop, showing who has clocked in" : "Layar Absen Magflow di laptop, menampilkan siapa yang sudah absen"} />,
+      label: "Windows",
+      judul: "Absen Magflow",
+      isi: isEn ? "Fingerprint attendance on a site laptop, for workers without a phone. Needs a ZKTeco ZK9500 or Live10R reader." : "Absen sidik jari di laptop lokasi kerja, untuk pekerja yang tidak memakai HP. Perlu alat ZKTeco ZK9500 atau Live10R.",
+      utama: { href: "/unduh/AbsenMagflow.exe", teks: isEn ? "Download for Windows" : "Unduh untuk Windows" },
+      kedua: { href: "/unduh/driver-sidik-jari", teks: isEn ? "Reader driver" : "Driver alat" },
+    },
   ];
 
   return (
@@ -48,12 +57,12 @@ export default function HalamanUnduhan() {
       <section className="bg-[#F4F6F9] py-14 sm:py-20">
         <div className="ant-shell grid gap-6 md:grid-cols-2">
           {item.map((x) => (
-            <article key={x.judul} className="overflow-hidden rounded-[18px] bg-white shadow-[0_1px_0_rgba(11,25,47,0.04),0_20px_50px_-30px_rgba(11,25,47,0.3)]">
+            <article key={x.judul} className={`${"lebar" in x ? "md:col-span-2 md:grid md:grid-cols-[1.25fr_1fr]" : ""} overflow-hidden rounded-[18px] bg-white shadow-[0_1px_0_rgba(11,25,47,0.04),0_20px_50px_-30px_rgba(11,25,47,0.3)]`}>
               <div className="relative">
                 {x.gambar}
                 <span className="absolute top-4 left-4 rounded-[6px] bg-white/92 px-2.5 py-1 text-[12px] font-semibold text-[#0B192F]">{x.label}</span>
               </div>
-              <div className="p-6 sm:p-8">
+              <div className={`p-6 sm:p-8 ${"lebar" in x ? "md:self-center md:p-12" : ""}`}>
                 <h2 className="text-[26px] font-semibold tracking-[-0.02em] text-[#0B192F]">{x.judul}</h2>
                 <p className="mt-2 text-[16px] leading-[1.5] text-[#243247]">{x.isi}</p>
                 <div className="mt-7 flex flex-wrap items-center gap-5">
@@ -61,7 +70,7 @@ export default function HalamanUnduhan() {
                     <IkonUnduh />
                     {x.utama.teks}
                   </a>
-                  {x.kedua.href.startsWith("/api") ? (
+                  {/^\/(api|unduh)\//.test(x.kedua.href) ? (
                     <a href={x.kedua.href} target="_blank" rel="noopener" className="text-[15px] font-medium text-[#15499A] hover:underline">
                       {x.kedua.teks} →
                     </a>
