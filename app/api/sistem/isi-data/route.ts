@@ -77,7 +77,8 @@ export const POST = tangani(async (req: Request) => {
   };
   const pid = (k: K) => (k === "TJS" || k === "CKL" ? proyek[k][0].id : null);
   const direktur = await sql<{ id: string; nama: string }>("SELECT e.id, e.nama FROM employees e JOIN user_roles r ON r.employee_id = e.id WHERE r.role = 'direktur' AND r.project_id IS NULL AND e.aktif = 1 AND e.jenis = 'internal'");
-  const pelaku = direktur.filter((e) => rapi(e.nama).startsWith("AZHARI"))[0];
+  // Satu-satunya akun direktur adalah milik Azhari (kata pemilik), walau nama akunnya berbeda.
+  const pelaku = direktur.find((e) => rapi(e.nama).startsWith("AZHARI")) ?? (direktur.length === 1 ? direktur[0] : undefined);
 
   const TABEL = ["kontrak_klien", "kontrak_item", "invoices", "pajak_potong", "bank_transactions", "dana_operasional", "jurnal_manual", "kasbon", "payroll_periods", "payroll_lines", "payroll_line_sites", "equipment_assets", "certificates", "company_documents"];
   const jumlah = async () => {
@@ -181,7 +182,7 @@ export const POST = tangani(async (req: Request) => {
   );
   for (const k of ["TJS", "CKL"] as const) {
     const [klien, nilai, mulai] = d.proyek[k];
-    await db.prepare("UPDATE projects SET klien = ?, nilai_kontrak = ?, mulai = coalesce(?, mulai) WHERE id = ?").bind(klien, nilai, mulai, proyek[k][0].id).run();
+    await db.prepare("UPDATE projects SET klien = coalesce(nullif(klien, ''), ?), nilai_kontrak = coalesce(nullif(nilai_kontrak, 0), ?), mulai = coalesce(?, mulai) WHERE id = ?").bind(klien, nilai, mulai, proyek[k][0].id).run();
   }
 
   await admin.from("audit_log").insert({ aktor_id: aktor, aksi: "ISI_DATA_KEUANGAN", tabel: "invoices", data_baru: { kontrak: d.kontrak.length, invoice: d.invoice.length, bank: d.bank.length, dana: d.dana.length, cadangan_sebelum: cadangan.ringkasan.key } });
