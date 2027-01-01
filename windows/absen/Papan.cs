@@ -157,17 +157,21 @@ namespace Magflow.Absen
             }
         }
 
-        private void Jari(Graphics g, float x, float y, float besar, Color warna)
+        /// <summary>Gambar sidik jari dari 8 garis; garis ke-nyala dan seterusnya dibuat pudar.</summary>
+        public static void GarisJari(Graphics g, float x, float y, float besar, Color warna, int nyala = 8)
         {
             var s = g.Save();
             g.TranslateTransform(x, y);
             g.ScaleTransform(besar / 245f, besar / 245f);
-            using (var p = new Pen(warna, 6.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            using (var p = new Pen(warna, besar < 50 ? 10f : besar < 100 ? 8f : 6.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
             {
+                var pudar = Color.FromArgb(warna.A * 65 / 255, warna);
+                p.Color = nyala > 0 ? warna : pudar;
                 g.DrawLine(p, 106, 116, 106, 160);
                 for (var i = 0; i < 7; i++)
                 {
                     float r = 16 + i * 13, ry = r * 1.12f, kaki = 118 + (i % 2 == 1 ? 34 : 12) + r * 0.5f;
+                    p.Color = i + 1 < nyala ? warna : pudar;
                     using (var j = new GraphicsPath())
                     {
                         j.AddLine(106 - r, 128 + r * 0.55f + i * 3, 106 - r, 118);
@@ -177,6 +181,15 @@ namespace Magflow.Absen
                     }
                 }
             }
+            g.Restore(s);
+        }
+
+        private void Jari(Graphics g, float x, float y, float besar, Color warna)
+        {
+            GarisJari(g, x, y, besar, warna);
+            var s = g.Save();
+            g.TranslateTransform(x, y);
+            g.ScaleTransform(besar / 245f, besar / 245f);
             if (Nada != Nada.Diam)
             {
                 using (var b = new SolidBrush(warna)) g.FillEllipse(b, 130, 150, 88, 88);

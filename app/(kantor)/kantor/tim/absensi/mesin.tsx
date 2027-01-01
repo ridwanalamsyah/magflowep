@@ -164,7 +164,7 @@ export async function MesinSidikJari({ ctx }: { ctx: Konteks }) {
           <li>Pasang driver alatnya di laptop Windows. Buka berkas unduhannya, lalu jalankan setup.exe. Di Windows 10, berkasnya dibuka dengan 7-Zip.</li>
           <li>Buka program Absen Magflow, lalu colokkan alatnya.</li>
           <li>Laptopnya muncul sendiri di halaman ini. Cocokkan kodenya, lalu pilih lokasinya.</li>
-          <li>Di laptop, tekan Daftarkan jari, pilih namanya, lalu tempelkan jarinya tiga kali. Kalau orangnya baru, ketik namanya lalu tekan Tambah; upahnya diisi di halaman ini.</li>
+          <li>Di laptop, tekan Daftarkan orang. Tulis nama orang barunya lalu tekan Enter, dan ia menempelkan jari tiga kali. Upahnya diisi di halaman ini.</li>
         </ol>
         <div className="mt-4 flex flex-wrap gap-3">
           <a href="/unduh/AbsenMagflow.exe" download className="tombol tombol-utama">Unduh Absen Magflow</a>
