@@ -297,7 +297,8 @@ export const GET = tangani(async (req: Request) => {
     siteTugas,
     cuaca,
     salat: site ? hitungWaktuSalat(hariIni, site.lat, site.lng, zona) : null,
-    tim,
+    // Jam dan tempat absen orang lain hanya untuk yang memimpin lokasi ini; karyawan lain cukup melihat absennya sendiri.
+    tim: lead || (site && punyaPeran(ctx, PENGATUR_JADWAL, site.projectId)) ? tim : [],
     absenHariIni: {
       masuk: s(masukSaya?.waktu_server ?? tundaMasuk?.waktu_server),
       statusMasuk: masukSaya ? s(masukSaya.status) : tundaMasuk ? "menunggu" : null,
