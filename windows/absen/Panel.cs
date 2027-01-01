@@ -71,6 +71,32 @@ namespace Magflow.Absen
             }
         }
 
+        /// <summary>
+        /// Menambah orang baru langsung dari laptop. Berjalan di latar; hasilnya nomor orang itu, atau 0 dengan sebabnya.
+        /// Id yang sama boleh dikirim ulang kalau jawaban sebelumnya tidak sampai.
+        /// </summary>
+        public void TambahOrang(string id, string nama, Action<int, string> selesai) => ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                using (var isi = new StringContent(id + "\t" + nama, Encoding.UTF8, "text/plain"))
+                using (var r = http.PostAsync($"/iclock/orang?SN={simpanan.Sn}", isi).GetAwaiter().GetResult())
+                {
+                    var t = r.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                    var m = Regex.Match(t, @"^OK: (\d{1,9})\t([^\t\r\n]+)$", RegexOptions.CultureInvariant);
+                    if (r.IsSuccessStatusCode && m.Success)
+                    {
+                        var nomor = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                        simpanan.SimpanNama(nomor, m.Groups[2].Value);
+                        selesai(nomor, null);
+                    }
+                    else selesai(0, (int)r.StatusCode < 500 && t.Length > 5 && t.Length < 120 && !t.StartsWith("OK", StringComparison.Ordinal) && !t.Contains("<") ? t : "Panel sedang bermasalah. Coba lagi sebentar lagi.");
+                }
+            }
+            catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException) { selesai(0, "Nama baru perlu internet. Coba lagi setelah tersambung."); }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException) { selesai(0, "Penyimpanan laptop penuh atau terkunci. Beri tahu kantor."); }
+        });
+
         private void Sinkron()
         {
             DateTimeOffset? jam;

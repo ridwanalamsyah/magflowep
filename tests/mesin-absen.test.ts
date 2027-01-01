@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bacaPindai, dariLaptop, hariKerja, hpKosong, hpTampil, masukPulang, mesinTerhubung, namaDiMesin, tandaMesin } from "../lib/mesin-absen.ts";
+import { bacaPindai, dariLaptop, hariKerja, hpKosong, hpTampil, masukPulang, mesinTerhubung, namaDiketik, namaDiMesin, tandaMesin } from "../lib/mesin-absen.ts";
 
 test("kiriman langsung dan berkas USB dibaca sama", () => {
   const langsung = bacaPindai("7\t2026-12-31 07:01:09\t0\t1\t0\t0\r\n12\t2026-12-31 07:02:00\t0\t1\n");
@@ -53,4 +53,11 @@ test("laptop absen dikenali dari nomornya dan yang tampil cukup kodenya", () => 
     assert.equal(dariLaptop(x), false);
     assert.equal(tandaMesin(x), x);
   }
+});
+
+test("nama yang diketik di laptop dirapikan, yang bukan nama ditolak", () => {
+  assert.equal(namaDiketik("  Udin   Saepudin "), "Udin Saepudin");
+  assert.equal(namaDiketik("H. Ma'mun (Ujang)"), "H. Ma'mun (Ujang)");
+  assert.equal(namaDiketik("Dédé"), "Dédé");
+  for (const x of ["", "A", "12", "<b>Udin</b>", "Udin=1", "a".repeat(61)]) assert.equal(namaDiketik(x), null, x);
 });

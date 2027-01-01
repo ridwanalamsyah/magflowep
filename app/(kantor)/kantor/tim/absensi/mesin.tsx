@@ -1,9 +1,11 @@
 import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
 import { BerkasMesin } from "@/components/kantor/berkas-mesin";
+import { UpahBaru } from "@/components/kantor/upah-baru";
 import { Bagian, Kosong, Lencana, Sel, Sub, Tabel } from "@/components/kantor/ui";
 import { ambilBinding } from "@/lib/cloudflare/env";
 import { formatJam, formatTanggalPendek, type ZonaWaktu } from "@/lib/format";
 import { ALAMAT_MESIN, dariLaptop, hariKerja, mesinTerhubung, tandaMesin } from "@/lib/mesin-absen";
+import { orangTanpaUpah } from "@/lib/server/mesin-absen";
 import type { Konteks } from "@/lib/server/konteks";
 
 const jam = (iso: string, zona: string | null) => formatJam(iso, (zona ?? "Asia/Jakarta") as ZonaWaktu);
@@ -16,7 +18,7 @@ export async function lokasiAktif(ctx: Konteks) {
 export async function MesinSidikJari({ ctx }: { ctx: Konteks }) {
   const { db } = await ambilBinding();
   const hari = hariKerja(new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 19).replace("T", " "));
-  const [lokasi, mesin, orang, asing, tanpaNomor] = await Promise.all([
+  const [lokasi, mesin, orang, asing, tanpaNomor, tanpaUpah] = await Promise.all([
     lokasiAktif(ctx),
     db
       .prepare(
@@ -45,6 +47,7 @@ export async function MesinSidikJari({ ctx }: { ctx: Konteks }) {
       )
       .all<{ nomor: number; hari: number; akhir: string; lokasi: string; zona: string }>(),
     db.prepare("SELECT id, nama FROM employees WHERE nomor_mesin IS NULL AND aktif = 1 AND jenis = 'internal' ORDER BY nama").all<{ id: string; nama: string }>(),
+    orangTanpaUpah(db),
   ]);
   const semua = mesin.results ?? [];
   const baru = semua.filter((m) => m.status === "menunggu");
@@ -67,6 +70,12 @@ export async function MesinSidikJari({ ctx }: { ctx: Konteks }) {
           </div>
         </Bagian>
       ))}
+
+      {tanpaUpah.length > 0 && (
+        <Bagian judul="Upah belum diisi" keterangan="Mereka sudah bisa absen. Isi upahnya supaya gajinya terhitung.">
+          <UpahBaru orang={tanpaUpah} />
+        </Bagian>
+      )}
 
       <Bagian judul="Mesin dan laptop" rapat={dipakai.length > 0}>
         {dipakai.length === 0 ? (
@@ -155,7 +164,7 @@ export async function MesinSidikJari({ ctx }: { ctx: Konteks }) {
           <li>Pasang driver alatnya di laptop Windows. Buka berkas unduhannya, lalu jalankan setup.exe. Di Windows 10, berkasnya dibuka dengan 7-Zip.</li>
           <li>Buka program Absen Magflow, lalu colokkan alatnya.</li>
           <li>Laptopnya muncul sendiri di halaman ini. Cocokkan kodenya, lalu pilih lokasinya.</li>
-          <li>Di laptop, tekan Daftarkan jari, pilih namanya, lalu tempelkan jarinya tiga kali.</li>
+          <li>Di laptop, tekan Daftarkan jari, pilih namanya, lalu tempelkan jarinya tiga kali. Kalau orangnya baru, ketik namanya lalu tekan Tambah; upahnya diisi di halaman ini.</li>
         </ol>
         <div className="mt-4 flex flex-wrap gap-3">
           <a href="/unduh/AbsenMagflow.exe" download className="tombol tombol-utama">Unduh Absen Magflow</a>

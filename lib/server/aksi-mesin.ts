@@ -5,7 +5,7 @@ import { bacaPindai, hpKosong } from "@/lib/mesin-absen";
 import { rapikanHp } from "@/lib/nomor-hp";
 import { tanggalLokal } from "@/lib/salat";
 import { galatDb, GalatApi, wajibPeran, type Konteks } from "@/lib/server/konteks";
-import { muatMesin, nomorBerikut, simpanPindai, susunNomor, titipNama } from "@/lib/server/mesin-absen";
+import { muatMesin, nomorBerikut, orangTanpaUpah, simpanPindai, susunNomor, titipNama } from "@/lib/server/mesin-absen";
 
 const uuid = z.guid();
 const nama = z.string().trim().min(2, "Isi namanya").max(120);
@@ -17,6 +17,7 @@ export const SKEMA_MESIN = {
   mesin_nama_ulang: z.object({ id: uuid }),
   mesin_nomor: z.object({ employeeId: uuid, nomor: z.number().int().min(1).max(59_999).optional() }),
   mesin_berkas: z.object({ id: uuid, teks: z.string().min(1).max(2_000_000) }),
+  mesin_upah: z.object({ orang: z.array(z.object({ employeeId: uuid, upah: z.number().int().min(1000, "Upah per hari terlalu kecil").max(10_000_000) })).min(1).max(200) }),
   pekerja_lepas_tambah: z.object({
     siteId: uuid,
     jabatan: z.string().trim().max(120).optional(),
@@ -103,6 +104,20 @@ export async function jalankanAksiMesin(ctx: Konteks, aksi: keyof typeof SKEMA_M
       const r = await simpanPindai(db, m, pindai);
       await audit(ctx, "MESIN_BERKAS", "mesin_absen", { id: d.id, baris: pindai.length, baru: r.baru });
       return { baris: pindai.length, baru: r.baru };
+    }
+
+    case "mesin_upah": {
+      const d = data as D<"mesin_upah">;
+      // Hanya mengisi yang masih kosong; upah yang sudah ada diubah lewat Payroll.
+      const kosong = new Set((await orangTanpaUpah(db)).map((o) => o.id));
+      const isi = d.orang.filter((o) => kosong.has(o.employeeId) && o.employeeId !== ctx.pegawai.id);
+      if (!isi.length) throw new GalatApi(409, "Upahnya sudah diisi.", "sudah_diproses");
+      for (const o of isi) {
+        const { error } = await ctx.admin.from("salary_components").update({ upah_harian: o.upah, diperbarui: new Date().toISOString() }).eq("employee_id", o.employeeId);
+        if (error) galatDb(error, "Upah gagal disimpan.");
+      }
+      await audit(ctx, "UPAH_PEKERJA_BARU", "salary_components", isi);
+      return { jumlah: isi.length };
     }
 
     case "pekerja_lepas_tambah":

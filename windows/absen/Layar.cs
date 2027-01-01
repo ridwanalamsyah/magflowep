@@ -101,8 +101,10 @@ namespace Magflow.Absen
         private readonly TextBox cari;
         private readonly Daftar orang = new Daftar(true);
         private readonly Label langkah, langkahKet;
-        private readonly Button mulai, hapusJari;
+        private readonly Button mulai, hapusJari, tambah;
         private int sedangDaftar;
+        private bool menambah;
+        private string idBaru = "", namaBaru = "";
 
         public Layar(Simpanan simpanan, Panel panel, Alat alat)
         {
@@ -149,13 +151,21 @@ namespace Magflow.Absen
             // Pendaftaran jari
             daftarkan = Dua(50, 50);
             daftarkan.Visible = false;
-            var pilih = Gaya.Baris(new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.Percent, 100));
+            var pilih = Gaya.Baris(new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.Percent, 100));
             pilih.Padding = new Padding(32, 24, 32, 24);
-            pilih.Controls.Add(new Label { Text = "Pilih orangnya", AutoSize = true, Font = Gaya.Huruf(18, true), Margin = new Padding(0, 0, 0, 14) }, 0, 0);
-            cari = new TextBox { Dock = DockStyle.Fill, Font = Gaya.Huruf(13), BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, 0, 0, 10), AccessibleName = "Cari nama atau nomor" };
+            pilih.Controls.Add(new Label { Text = "Pilih orangnya", AutoSize = true, Font = Gaya.Huruf(18, true), Margin = new Padding(0, 0, 0, 4) }, 0, 0);
+            pilih.Controls.Add(new Label { Text = "Ketik namanya. Kalau belum ada, bisa langsung ditambah.", AutoSize = true, Font = Gaya.Huruf(11), ForeColor = Gaya.Redup, Margin = new Padding(0, 0, 0, 14) }, 0, 1);
+            cari = new TextBox { Dock = DockStyle.Fill, Font = Gaya.Huruf(13), BorderStyle = BorderStyle.FixedSingle, MaxLength = 60, Margin = new Padding(0, 0, 0, 10), AccessibleName = "Cari nama atau nomor" };
             cari.TextChanged += (s, e) => IsiOrang();
-            pilih.Controls.Add(cari, 0, 1);
-            pilih.Controls.Add(orang, 0, 2);
+            cari.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (orang.Items.Count == 1) orang.SelectedIndex = 0; else if (orang.Items.Count == 0 && tambah.Visible) TambahOrang(); } };
+            pilih.Controls.Add(cari, 0, 2);
+            tambah = Gaya.Tombol("Tambah", true);
+            tambah.Visible = false;
+            tambah.AutoEllipsis = true;
+            tambah.Margin = new Padding(0, 0, 0, 12);
+            tambah.Click += (s, e) => TambahOrang();
+            pilih.Controls.Add(tambah, 0, 3);
+            pilih.Controls.Add(orang, 0, 4);
             orang.SelectedIndexChanged += (s, e) => TampilPilihan();
             var isi = Gaya.Baris(new RowStyle(SizeType.Percent, 50), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.Percent, 50));
             isi.BackColor = Gaya.Samping;
@@ -342,7 +352,56 @@ namespace Magflow.Absen
                 .Where(o => k.Length == 0 || o.Nama.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0 || o.Nomor.ToString(CultureInfo.InvariantCulture) == k)
                 .OrderBy(o => o.Jari.Count > 0).ThenBy(o => o.Nama, StringComparer.OrdinalIgnoreCase)
                 .Select(o => new Daftar.Isi { Nomor = o.Nomor, Kiri = o.Nama, Kanan = o.Jari.Count == 0 ? "Belum ada jari" : $"{o.Jari.Count} jari" }));
-            if (sedangDaftar == 0) TampilPilihan();
+            TampilTambah();
+            if (sedangDaftar == 0 && !menambah) TampilPilihan();
+        }
+
+        private string NamaDiketik => System.Text.RegularExpressions.Regex.Replace(cari.Text.Trim(), @"\s+", " ");
+
+        /// <summary>Tombol tambah muncul kalau nama yang diketik belum ada di daftar.</summary>
+        private void TampilTambah()
+        {
+            var n = NamaDiketik;
+            tambah.Visible = !menambah && n.Length >= 2 && char.IsLetter(n[0]) && simpanan.SemuaOrang().All(o => !string.Equals(o.Nama, n, StringComparison.OrdinalIgnoreCase));
+            tambah.Text = $"Tambah {n}";
+        }
+
+        private void TambahOrang()
+        {
+            var n = NamaDiketik;
+            if (menambah || n.Length < 2) return;
+            if (sedangDaftar > 0) Batal();
+            orang.ClearSelected();
+            if (panel.Keadaan == KeadaanPanel.Menunggu || panel.Keadaan == KeadaanPanel.Dimatikan) { GagalTambah("Laptop ini belum aktif. Minta kantor menyetujuinya di panel."); return; }
+            if (!string.Equals(namaBaru, n, StringComparison.Ordinal)) { namaBaru = n; idBaru = Guid.NewGuid().ToString(); }
+            menambah = true;
+            cari.Enabled = false;
+            TampilTambah();
+            langkah.ForeColor = Gaya.Teks;
+            langkah.Text = "Menyimpan nama";
+            langkahKet.Text = n;
+            panel.TambahOrang(idBaru, n, (nomor, sebab) => DiLayar(() =>
+            {
+                menambah = false;
+                cari.Enabled = true;
+                if (nomor == 0) { TampilTambah(); GagalTambah(sebab); return; }
+                namaBaru = "";
+                alat.MuatUlang();
+                cari.Text = "";
+                IsiOrang();
+                if (!daftarkan.Visible) return;
+                for (var i = 0; i < orang.Items.Count; i++) if (((Daftar.Isi)orang.Items[i]).Nomor == nomor) { orang.SelectedIndex = i; break; }
+                if (keadaanAlat == KeadaanAlat.Siap) MulaiDaftar();
+            }));
+        }
+
+        private void GagalTambah(string sebab)
+        {
+            if (!daftarkan.Visible) return;
+            SystemSounds.Hand.Play();
+            langkah.ForeColor = Gaya.Merah;
+            langkah.Text = "Belum tersimpan";
+            langkahKet.Text = sebab;
         }
 
         private Orang Pilihan { get { var i = orang.SelectedItem as Daftar.Isi; return i == null ? null : simpanan.SemuaOrang().FirstOrDefault(o => o.Nomor == i.Nomor); } }
@@ -358,8 +417,8 @@ namespace Magflow.Absen
             hapusJari.Visible = o != null && o.Jari.Count > 0;
             if (o == null)
             {
-                langkah.Text = simpanan.SemuaOrang().Count == 0 ? "Belum ada nama" : "Pilih nama di kiri";
-                langkahKet.Text = simpanan.SemuaOrang().Count == 0 ? "Tambahkan pekerja di panel. Namanya muncul sendiri di sini." : "Lalu daftarkan jarinya";
+                langkah.Text = tambah.Visible ? "Orang baru?" : simpanan.SemuaOrang().Count == 0 ? "Belum ada nama" : "Pilih nama di kiri";
+                langkahKet.Text = tambah.Visible ? "Tulis nama lengkapnya, lalu tekan Tambah" : simpanan.SemuaOrang().Count == 0 ? "Ketik nama orang pertama di kiri" : "Lalu daftarkan jarinya";
                 return;
             }
             langkah.Text = o.Nama;

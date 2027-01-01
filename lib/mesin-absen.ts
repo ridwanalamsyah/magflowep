@@ -50,6 +50,12 @@ export function namaDiMesin(nama: string): string {
   return nama.replace(/\s+/g, " ").normalize("NFKD").replace(/[^\x20-\x7e]/g, "").trim().slice(0, 24) || "Pekerja";
 }
 
+/** Nama yang diketik di laptop absen: dirapikan, atau null bila bukan nama. */
+export function namaDiketik(teks: string): string | null {
+  const n = teks.replace(/\s+/g, " ").trim();
+  return n.length >= 2 && n.length <= 60 && /^\p{L}[\p{L}\p{M} .,'’()-]*$/u.test(n) ? n : null;
+}
+
 /** Penanda untuk pekerja tanpa HP; kolomnya wajib terisi dan tidak boleh kembar. */
 const AWALAN_TANPA_HP = "tanpa-hp-";
 export const hpKosong = (nomor: number) => `${AWALAN_TANPA_HP}${nomor}`;

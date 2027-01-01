@@ -4,6 +4,7 @@ import { formatRupiahRingkas } from "@/lib/format";
 import { geserHari } from "@/lib/hak-kerja";
 import { JENIS_LAPOR, tenggat } from "@/lib/pajak-masa";
 import { muatAnggaran } from "@/lib/server/anggaran";
+import { orangTanpaUpah } from "@/lib/server/mesin-absen";
 import { muatPiutang } from "@/lib/server/piutang";
 import { muatPengingatErp } from "@/lib/server/pengingat-erp";
 import { proyekSaya, punya, punyaGlobal } from "@/lib/server/kantor";
@@ -42,7 +43,7 @@ export async function muatPekerjaan(ctx: Konteks, hariIni: string): Promise<Peke
   const bulan = hariIni.slice(0, 7);
   const masa = geserBulan(bulan, -1);
 
-  const [kontrak, periode, lamaran, sert, inv, draf, bill, bank, lapor, profil, anggaran, proyek, telat, izin, dana, erp] = await Promise.all([
+  const [kontrak, periode, lamaran, sert, inv, draf, bill, bank, lapor, profil, anggaran, proyek, telat, izin, dana, erp, tanpaUpah] = await Promise.all([
     hr ? sb.from("employees").select("nama, kontrak_sampai").eq("jenis", "internal").eq("aktif", true).in("status_kontrak", ["pkwt", "harian"]).lte("kontrak_sampai", d30).order("kontrak_sampai") : kosong,
     hr ? sb.from("payroll_periods").select("bulan, status").in("bulan", [`${masa}-01`, `${bulan}-01`]) : kosong,
     hr ? sb.from("daily_worker_applications").select("nama").eq("status", "baru") : kosong,
@@ -59,6 +60,7 @@ export async function muatPekerjaan(ctx: Konteks, hariIni: string): Promise<Peke
     hse ? sb.from("work_permits").select("id, jenis, mulai").eq("status", "aktif") : kosong,
     fin ? sb.from("dana_operasional").select("id, nominal").eq("status", "disetujui") : kosong,
     pm || fin ? muatPengingatErp(ctx.admin.db) : null,
+    hr ? orangTanpaUpah(ctx.admin.db) : Promise.resolve([]),
   ]);
 
   const h: Pekerjaan[] = [];
@@ -67,6 +69,7 @@ export async function muatPekerjaan(ctx: Konteks, hariIni: string): Promise<Peke
     const lewat = kt.filter((k) => String(k.kontrak_sampai) < hariIni).length;
     h.push({ id: "kontrak", ikon: "kalender", judul: `${kt.length} kontrak perlu diputuskan`, ket: `${daftarNama(kt.map((k) => String(k.nama)))}${lewat ? `. ${lewat} sudah lewat` : ""}`, tombol: "Buka kontrak", href: "/kantor/payroll?tab=hak", mendesak: lewat > 0 });
   }
+  if (tanpaUpah.length) h.push({ id: "upah-baru", ikon: "uang", judul: `Upah ${tanpaUpah.length} pekerja belum diisi`, ket: daftarNama(tanpaUpah.map((o) => o.nama)), tombol: "Isi upah", href: "/kantor/tim/absensi?tab=mesin", mendesak: true });
   if (hr) {
     const st = (b: string) => ((periode.data ?? []) as R[]).find((p) => String(p.bulan).startsWith(b))?.status;
     // Payroll bulan ini mulai ditagih menjelang tanggal gajian; bulan lalu ditagih sampai dikunci.

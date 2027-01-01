@@ -1,6 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { hitungLemburJam } from "@/lib/kontrak/hp";
-import { bacaPindai, dariLaptop, hariKerja, masukPulang, namaDiMesin, type Pindai } from "@/lib/mesin-absen";
+import { tanggalLokal } from "@/lib/salat";
+import { bacaPindai, dariLaptop, hariKerja, hpKosong, masukPulang, namaDiketik, namaDiMesin, type Pindai } from "@/lib/mesin-absen";
 
 /**
  * Penghubung mesin sidik jari (cara kirim "ADMS" / "Cloud Server" yang dipakai ZKTeco, Solution, dan sejenisnya).
@@ -15,6 +16,8 @@ const jamZona = (z: string | null) => JAM_ZONA[z ?? ""] ?? 7;
 const HARI = 86_400_000;
 /** Mesin asing boleh memperkenalkan diri, tetapi tidak sampai memenuhi daftar. */
 const MAKS_MENUNGGU = 10;
+/** Orang baru dari satu laptop dalam sehari. */
+const MAKS_ORANG_SEHARI = 60;
 const BATAS_ISI = 2 * 1024 * 1024;
 
 const teks = (isi: string, status = 200) => new Response(isi, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
@@ -88,7 +91,76 @@ export async function layaniMesin(req: Request, db: Db): Promise<Response> {
     }
     return teks("OK");
   }
+  if (jalur === "/iclock/orang" && req.method === "POST" && dariLaptop(m.sn)) {
+    if (!aktif) return teks("Laptop ini belum disetujui di panel.", 403);
+    if (Number(req.headers.get("content-length") ?? 0) > 1000) return teks("Namanya terlalu panjang.", 413);
+    return tambahDariLaptop(db, m, (await req.text()).slice(0, 1000));
+  }
   return teks("OK");
+}
+
+/**
+ * Site lead menulis nama pekerja baru di laptop: "<id>\t<nama>". Ia langsung bisa absen; upahnya diisi HR di panel.
+ * Id dibuat laptop, jadi permintaan yang diulang karena sinyal putus tidak membuat orang yang sama dua kali.
+ */
+async function tambahDariLaptop(db: Db, m: Mesin, isi: string): Promise<Response> {
+  const [id = "", tulis = ""] = isi.replace(/[\r\n]+$/, "").split("\t");
+  const nama = namaDiketik(tulis);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) return teks("ERROR", 400);
+  if (!nama) return teks("Tulis nama orangnya dengan huruf.", 422);
+
+  const jejak = (kolom: string, nilai: string) =>
+    db.prepare(`SELECT count(*) AS n FROM audit_log WHERE aksi = 'LAPTOP_TAMBAH_ORANG' AND json_extract(data_baru, '$.mesin') = ? AND ${kolom} ?`).bind(m.id, nilai).first<{ n: number }>();
+  const ada = await db.prepare("SELECT nama, nomor_mesin AS nomor FROM employees WHERE id = ?").bind(id).first<{ nama: string; nomor: number | null }>();
+  // Id milik orang yang tidak dibuat laptop ini tidak dijawab dengan datanya.
+  if (ada && !(ada.nomor && Number((await jejak("json_extract(data_baru, '$.id') =", id))?.n))) return teks("ERROR", 409);
+  if (!ada) {
+    if (Number((await jejak("waktu >", new Date(Date.now() - HARI).toISOString()))?.n ?? 0) >= MAKS_ORANG_SEHARI) return teks("Sudah terlalu banyak nama baru hari ini. Tambahkan lewat panel.", 429);
+    const { results: semua } = await db.prepare("SELECT nama FROM employees WHERE aktif = 1 AND jenis = 'internal'").all<{ nama: string }>();
+    const rapi = (n: string) => n.toLowerCase().replace(/\s+/g, " ").trim();
+    if (semua?.some((e) => rapi(e.nama) === rapi(nama))) return teks("Nama ini sudah dipakai. Tambahkan nama belakang atau panggilannya.", 409);
+  }
+  const mulai = tanggalLokal(m.zona ?? "Asia/Jakarta");
+  let nomor = ada?.nomor ?? 0;
+  for (let coba = 0; !nomor; coba++) {
+    const n = await nomorBerikut(db);
+    // Dikirim bersamaan jadi satu paket; baris lain hanya masuk bila orangnya memang baru tersimpan.
+    const [masuk] = await Promise.allSettled([
+      db
+        .prepare("INSERT INTO employees (id, jenis, nama, no_hp, jabatan, status_kontrak, sisa_cuti, nomor_mesin, mulai_kerja) VALUES (?, 'internal', ?, ?, 'Pekerja lepas', 'harian', 0, ?, ?)")
+        .bind(id, nama, hpKosong(n), n, mulai)
+        .run(),
+      db.prepare("INSERT INTO salary_components (employee_id, skema, upah_harian) VALUES (?, 'harian', 0)").bind(id).run(),
+      db.prepare("INSERT INTO assignments (employee_id, site_id, tanggal_mulai) SELECT ?1, ?2, ?3 WHERE NOT EXISTS (SELECT 1 FROM assignments WHERE employee_id = ?1)").bind(id, m.site_id, mulai).run(),
+      db
+        .prepare("INSERT INTO audit_log (aksi, tabel, data_baru) SELECT 'LAPTOP_TAMBAH_ORANG', 'employees', ?1 WHERE EXISTS (SELECT 1 FROM employees WHERE id = ?2) AND NOT EXISTS (SELECT 1 FROM audit_log WHERE aksi = 'LAPTOP_TAMBAH_ORANG' AND json_extract(data_baru, '$.id') = ?2)")
+        .bind(JSON.stringify({ id, nama, nomor: n, mesin: m.id }), id)
+        .run(),
+    ]);
+    if (masuk.status === "fulfilled") nomor = n;
+    else {
+      // Permintaan kembarnya lebih dulu sampai, atau nomornya baru saja diambil orang lain.
+      nomor = Number((await db.prepare("SELECT nomor_mesin AS nomor FROM employees WHERE id = ?").bind(id).first<{ nomor: number }>())?.nomor ?? 0);
+      if (!nomor && coba >= 8) throw masuk.reason;
+    }
+  }
+  const orang = { nomor, nama: ada?.nama ?? nama };
+  await titipNama(db, [orang]);
+  return teks(`OK: ${nomor}\t${namaDiMesin(orang.nama)}`);
+}
+
+/** Pekerja harian yang upahnya belum ada, baik miliknya sendiri maupun di tarif lokasinya. */
+export async function orangTanpaUpah(db: Db): Promise<{ id: string; nama: string; lokasi: string | null }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT e.id, e.nama, s.nama AS lokasi FROM employees e JOIN salary_components g ON g.employee_id = e.id
+       LEFT JOIN assignments a ON a.id = (SELECT x.id FROM assignments x WHERE x.employee_id = e.id ORDER BY x.tanggal_mulai DESC, x.id LIMIT 1) LEFT JOIN sites s ON s.id = a.site_id
+       WHERE e.aktif = 1 AND e.nomor_mesin IS NOT NULL AND g.skema = 'harian' AND g.upah_harian = 0
+         AND NOT EXISTS (SELECT 1 FROM tarif_site t WHERE t.site_id = a.site_id AND t.upah_harian > 0 AND (coalesce(t.golongan, '') = '' OR lower(trim(t.golongan)) = lower(trim(coalesce(e.jabatan, '')))))
+       ORDER BY e.nomor_mesin`,
+    )
+    .all<{ id: string; nama: string; lokasi: string | null }>();
+  return results ?? [];
 }
 
 /** Menyimpan pindai yang belum ada, lalu menyusun ulang jam masuk dan pulang hari-hari yang berubah. */
