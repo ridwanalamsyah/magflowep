@@ -56,7 +56,7 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
   const { data: baris } = periode
     ? await ctx.sb
         .from("payroll_lines")
-        .select("id, employee_id, hari_masuk, lembur_jam, hari_sppd, gaji_pokok, tunjangan, uang_makan, transport, lembur, sppd, bonus, thr, kompensasi, potongan_bpjs, bpjs_dasar, bpjs_jht, bpjs_jp, bpjs_kes, bpjs_jht_p, bpjs_jp_p, bpjs_kes_p, bpjs_jkk_p, bpjs_jkm_p, pph21, pph21_dasar, potongan_lain, potongan_kasbon, bersih, catatan")
+        .select("id, employee_id, hari_masuk, hari_idle, hari_sakit, lembur_jam, hari_sppd, gaji_pokok, tunjangan, uang_makan, transport, lembur, sppd, bonus, thr, kompensasi, potongan_bpjs, bpjs_dasar, bpjs_jht, bpjs_jp, bpjs_kes, bpjs_jht_p, bpjs_jp_p, bpjs_kes_p, bpjs_jkk_p, bpjs_jkm_p, pph21, pph21_dasar, potongan_lain, potongan_kasbon, bersih, catatan")
         .eq("period_id", periode.id)
     : { data: [] as R[] };
   const { data: rinci } = (baris ?? []).length
@@ -104,7 +104,7 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
   if (tab === "periode" && !terkunci && nonaktif.length && mulai && sampai) {
     const [{ data: h1 }, { data: h2 }] = await Promise.all([
       ctx.admin.from("attendance").select("employee_id").in("employee_id", nonaktif).eq("jenis", "masuk").eq("status", "disetujui").gte("waktu_server", `${mulai}T00:00:00+07:00`).lt("waktu_server", `${sampai}T00:00:00+07:00`),
-      ctx.admin.from("absen_manual").select("employee_id").in("employee_id", nonaktif).gte("tanggal", mulai).lt("tanggal", sampai),
+      ctx.admin.from("absen_manual").select("employee_id").in("employee_id", nonaktif).in("status", ["H", "E", "IT", "S"]).gte("tanggal", mulai).lt("tanggal", sampai),
     ]);
     nonaktifHadir = [...new Set([...(h1 ?? []), ...(h2 ?? [])].map((x) => x.employee_id as string))];
   }
@@ -246,6 +246,8 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
                             {n(r.hari_masuk)} hari
                             <Sub>
                               {siteBaris(r.id as string) || "Belum ada absen"}
+                              {n(r.hari_idle) ? ` · idle ${n(r.hari_idle)} hari` : ""}
+                              {n(r.hari_sakit) ? ` · sakit ${n(r.hari_sakit)} hari` : ""}
                               {n(r.lembur_jam) ? ` · lembur ${n(r.lembur_jam)} jam` : ""}
                               {n(r.hari_sppd) ? ` · dinas ${n(r.hari_sppd)} hari` : ""}
                             </Sub>
@@ -345,7 +347,7 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
         <div className="space-y-5">
           <Bagian rapat>
             <div className="px-5">
-              <Tabel kepala={["Karyawan", "Skema", "Gaji pokok / upah harian", "Tunjangan jabatan", "Tunjangan site / hari", "Lembur / jam", "Status pajak"]} kanan={[2, 3, 4, 5, 6]} ringkas={2}>
+              <Tabel kepala={["Karyawan", "Skema", "Gaji pokok / upah harian", "Tunjangan jabatan", "Tunjangan site / hari", "Uang makan / hari", "Lembur / jam", "Status pajak"]} kanan={[2, 3, 4, 5, 6, 7]} ringkas={2}>
                 {(emp ?? []).map((e) => {
                   const k = kompMap.get(e.id as string);
                   return (
@@ -364,11 +366,12 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
                           </Sel>
                           <Sel kanan>{formatRupiah(n(k.tunjangan_jabatan))}</Sel>
                           <Sel kanan>{n(k.tunjangan_site_harian) ? formatRupiah(n(k.tunjangan_site_harian)) : "Ikut tarif site"}</Sel>
+                          <Sel kanan>{n(k.uang_makan_harian) ? formatRupiah(n(k.uang_makan_harian)) : "Ikut tarif site"}</Sel>
                           <Sel kanan>{n(k.tarif_lembur_jam) ? formatRupiah(n(k.tarif_lembur_jam)) : "Ikut tarif site"}</Sel>
                           <Sel kanan>{(k.status_ptkp as string) || "Belum diisi"}</Sel>
                         </>
                       ) : (
-                        <td colSpan={6} className="px-5 py-3 text-right text-label text-peringatan">
+                        <td colSpan={7} className="px-5 py-3 text-right text-label text-peringatan">
                           Belum diisi
                         </td>
                       )}
@@ -381,7 +384,7 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
           {aturGaji && (
             <Bagian
               judul="Atur komponen gaji"
-              keterangan="Bulanan: gaji pokok tetap per bulan. Harian: dibayar per hari hadir; kosongkan upah harian untuk memakai tarif site. Tunjangan site dan lembur di sini dipakai bila tarif site kosong."
+              keterangan="Bulanan: gaji pokok tetap per bulan. Harian: dibayar per hari hadir, hari menunggu pekerjaan dibayar penuh, hari sakit sesuai persen yang diisi; kosongkan upah harian untuk memakai tarif site. Tunjangan site dan lembur di sini dipakai bila tarif site kosong."
             >
               <FormAksi
                 aksi="gaji_atur"
@@ -389,7 +392,7 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
                 berhasil="Komponen gaji tersimpan"
                 langkah={[
                   { judul: "Karyawan dan gaji", isian: ["employeeId", "skema", "gajiPokok", "upahHarian"] },
-                  { judul: "Tunjangan dan lembur", isian: ["tunjanganJabatan", "tunjanganSiteHarian", "tarifLemburJam", "uangSppdHarian"] },
+                  { judul: "Tunjangan dan lembur", isian: ["tunjanganJabatan", "tunjanganSiteHarian", "uangMakanHarian", "tarifLemburJam", "uangSppdHarian", "sakitPersen"] },
                   { judul: "Pajak", isian: ["statusPtkp", "npwp"] },
                 ]}
                 isian={[
@@ -400,6 +403,8 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
                   { nama: "tunjanganJabatan", label: "Tunjangan jabatan per bulan", tipe: "rupiah" },
                   { nama: "tunjanganSiteHarian", label: "Tunjangan site per hari", tipe: "rupiah" },
                   { nama: "tarifLemburJam", label: "Upah lembur per jam", tipe: "rupiah" },
+                  { nama: "uangMakanHarian", label: "Uang makan per hari hadir", tipe: "rupiah", petunjuk: "Kosongkan untuk ikut tarif site." },
+                  { nama: "sakitPersen", label: "Upah saat sakit (persen)", tipe: "angka", bawaan: "50", petunjuk: "Untuk skema harian. 50 berarti dibayar separuh." },
                   { nama: "uangSppdHarian", label: "Uang perjalanan dinas per hari", tipe: "rupiah" },
                   { nama: "statusPtkp", label: "Status pajak (PTKP)", tipe: "pilih", opsi: STATUS_PTKP.map((s) => ({ nilai: s, label: LABEL_PTKP(s) })), petunjuk: "Setelah diisi, PPh 21 dihitung otomatis tiap rekap." },
                   { nama: "npwp", label: "NIK KTP atau NPWP", petunjuk: "16 angka, dipakai di bukti potong PPh 21." },

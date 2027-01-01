@@ -1,3 +1,4 @@
+import { hadirKerja, statusHari, upahHari, type HitungHari, type StatusHari } from "../status-hari.ts";
 import type { D1Database } from "@cloudflare/workers-types";
 import { hitungJarakMeter } from "../lokasi.ts";
 import { hitungPph21, iuranPengurang, statusPtkpSah, type TahunBerjalan } from "../pajak.ts";
@@ -418,9 +419,9 @@ export async function rekapPayroll(
       .bind(awalUtc.toISOString(), akhirUtc.toISOString())
       .all<{ employee_id: string; site_id: string; waktu_server: string }>(),
     db
-      .prepare("SELECT employee_id, site_id, tanggal FROM absen_manual WHERE tanggal >= ? AND tanggal < ?")
+      .prepare("SELECT employee_id, site_id, tanggal, status FROM absen_manual WHERE tanggal >= ? AND tanggal < ?")
       .bind(vAwal, vAkhir)
-      .all<{ employee_id: string; site_id: string; tanggal: string }>(),
+      .all<{ employee_id: string; site_id: string; tanggal: string; status: string }>(),
     db
       .prepare(
         `SELECT employee_id, jenis, mulai, selesai, jam
@@ -445,27 +446,28 @@ export async function rekapPayroll(
 
   const zonaSite = new Map((siteRows ?? []).map((s) => [s.id, s.zona_waktu || "Asia/Jakarta"]));
   // Peta hadir: `${employee_id}|${tanggal}` -> site_id
-  const hariHadir = new Map<string, { employee_id: string; tanggal: string; site_id: string }>();
+  const hariHadir = new Map<string, { employee_id: string; tanggal: string; site_id: string; status: StatusHari }>();
   for (const a of attRows ?? []) {
     const zona = zonaSite.get(a.site_id) ?? "Asia/Jakarta";
     const tgl = tanggalLokal(zona, new Date(a.waktu_server));
     if (tgl < vAwal || tgl >= vAkhir) continue;
     const kunci = `${a.employee_id}|${tgl}`;
     if (!hariHadir.has(kunci)) {
-      hariHadir.set(kunci, { employee_id: a.employee_id, tanggal: tgl, site_id: a.site_id });
+      hariHadir.set(kunci, { employee_id: a.employee_id, tanggal: tgl, site_id: a.site_id, status: "H" });
     }
   }
   for (const m of manualAttRows ?? []) {
     const kunci = `${m.employee_id}|${m.tanggal}`;
     if (!hariHadir.has(kunci)) {
-      hariHadir.set(kunci, { employee_id: m.employee_id, tanggal: m.tanggal, site_id: m.site_id });
+      hariHadir.set(kunci, { employee_id: m.employee_id, tanggal: m.tanggal, site_id: m.site_id, status: statusHari(m.status) });
     }
   }
 
   const setelanBpjs = bacaSetelanBpjs(
     await db.prepare("SELECT bpjs_jkk_persen, bpjs_batas_jp, bpjs_batas_kes, bpjs_upah_min FROM profil_perusahaan WHERE id = 1").first<Record<string, unknown>>(),
   );
-  const pernahHadir = new Set([...hariHadir.values()].map((h) => h.employee_id));
+  // Hari yang dibayar: hadir, menunggu pekerjaan, dan sakit.
+  const pernahHadir = new Set([...hariHadir.values()].filter((h) => hadirKerja(h.status) || h.status === "IT" || h.status === "S").map((h) => h.employee_id));
   const scMap = new Map((scRows ?? []).map((s) => [String(s.employee_id), s]));
 
   function cariTarifSite(siteId: string, jabatan: string | null) {
@@ -492,16 +494,30 @@ export async function rekapPayroll(
     const tunjJabatan = hanyaHak ? 0 : Number(sc?.tunjangan_jabatan ?? 0);
     const tunjSiteSc = Number(sc?.tunjangan_site_harian ?? 0);
     const lemburSc = Number(sc?.tarif_lembur_jam ?? 0);
+    const makanSc = Number(sc?.uang_makan_harian ?? 0);
+    const sakitPersen = Number(sc?.sakit_persen ?? 50);
     const sppdHarian = Number(sc?.uang_sppd_harian ?? 0);
 
     // Kelompokkan hari hadir & jam lembur per site (null jika lembur di tanggal tanpa absen site).
-    const perSite = new Map<string | null, { hari: number; jam: number }>();
+    type HariSite = HitungHari & { jam: number };
+    const kosongSite = (): HariSite => ({ hadir: 0, idle: 0, sakit: 0, jam: 0 });
+    const perSite = new Map<string | null, HariSite>();
     let totalHari = 0;
+    let totalIdle = 0;
+    let totalSakit = 0;
     for (const h of hariHadir.values()) {
       if (h.employee_id !== emp.id) continue;
-      totalHari += 1;
-      const entri = perSite.get(h.site_id) ?? { hari: 0, jam: 0 };
-      entri.hari += 1;
+      const entri = perSite.get(h.site_id) ?? kosongSite();
+      if (hadirKerja(h.status)) {
+        totalHari += 1;
+        entri.hadir += 1;
+      } else if (h.status === "IT") {
+        totalIdle += 1;
+        entri.idle += 1;
+      } else if (h.status === "S") {
+        totalSakit += 1;
+        entri.sakit += 1;
+      } else continue;
       perSite.set(h.site_id, entri);
     }
 
@@ -515,7 +531,7 @@ export async function rekapPayroll(
         const jam = Number(rq.jam ?? 0);
         totalJamLembur += jam;
         const siteHariItu = hariHadir.get(`${emp.id}|${tglMulai}`)?.site_id ?? null;
-        const entri = perSite.get(siteHariItu) ?? { hari: 0, jam: 0 };
+        const entri = perSite.get(siteHariItu) ?? kosongSite();
         entri.jam += jam;
         perSite.set(siteHariItu, entri);
       } else if (rq.jenis === "sppd") {
@@ -530,6 +546,8 @@ export async function rekapPayroll(
     let vMakan = 0;
     let vTrans = 0;
     let vLembur = 0;
+    let vUpahIdle = 0;
+    let vUpahSakit = 0;
 
     const lineId = crypto.randomUUID();
     const barisSiteInsert: {
@@ -546,15 +564,19 @@ export async function rekapPayroll(
     for (const [sid, agg] of perSite.entries()) {
       const ts = sid ? cariTarifSite(sid, emp.jabatan) : null;
       const tarifUpah = upahHarianSc > 0 ? upahHarianSc : Number(ts?.upah_harian ?? 0);
-      const upah = skema === "harian" ? tarifUpah * agg.hari : 0;
-      const um = Number(ts?.uang_makan ?? 0) * agg.hari;
-      const tr = Number(ts?.transport ?? 0) * agg.hari;
+      const rinciUpah = upahHari(skema === "harian" ? tarifUpah : 0, agg, sakitPersen);
+      const upah = rinciUpah.total;
+      const um = (makanSc > 0 ? makanSc : Number(ts?.uang_makan ?? 0)) * agg.hadir;
+      const tr = Number(ts?.transport ?? 0) * agg.hadir;
       const tarifTs = Number(ts?.tunjangan_site ?? 0) > 0 ? Number(ts?.tunjangan_site) : tunjSiteSc;
-      const tunjSite = tarifTs * agg.hari;
+      // Yang menunggu pekerjaan tetap berada di lokasi, jadi tunjangan site-nya jalan.
+      const tunjSite = tarifTs * (agg.hadir + agg.idle);
       const tarifLb = Number(ts?.tarif_lembur_jam ?? 0) > 0 ? Number(ts?.tarif_lembur_jam) : lemburSc;
       const lb = Math.round(tarifLb * agg.jam);
 
       vGp += upah;
+      vUpahIdle += rinciUpah.idle;
+      vUpahSakit += rinciUpah.sakit;
       vMakan += um;
       vTrans += tr;
       vTun += tunjSite;
@@ -562,7 +584,7 @@ export async function rekapPayroll(
 
       barisSiteInsert.push({
         site_id: sid,
-        hari: agg.hari,
+        hari: agg.hadir + agg.idle,
         upah,
         uang_makan: um,
         transport: tr,
@@ -630,8 +652,9 @@ export async function rekapPayroll(
           id, period_id, employee_id, hari_masuk, hari_di_site, lembur_jam, hari_sppd,
           gaji_pokok, tunjangan, uang_makan, transport, lembur, sppd, bonus,
           potongan_bpjs, pph21, pph21_manual, pph21_dasar, potongan_lain, potongan_kasbon, catatan, bersih,
-          bpjs_dasar, bpjs_jht, bpjs_jp, bpjs_kes, bpjs_jht_p, bpjs_jp_p, bpjs_kes_p, bpjs_jkk_p, bpjs_jkm_p, thr, kompensasi
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          bpjs_dasar, bpjs_jht, bpjs_jp, bpjs_kes, bpjs_jht_p, bpjs_jp_p, bpjs_kes_p, bpjs_jkk_p, bpjs_jkm_p, thr, kompensasi,
+          hari_idle, hari_sakit, upah_idle, upah_sakit
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         lineId,
@@ -667,6 +690,10 @@ export async function rekapPayroll(
         bpjs.jkmP,
         vThr,
         vKompensasi,
+        totalIdle,
+        totalSakit,
+        vUpahIdle,
+        vUpahSakit,
       )
       .run();
 

@@ -629,5 +629,17 @@ export const MIGRASI: readonly { id: string; sql: readonly string[] }[] = [
       "ALTER TABLE employees ADD COLUMN nomor_mesin INTEGER;",
       "CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_nomor_mesin ON employees(nomor_mesin) WHERE nomor_mesin IS NOT NULL;"
     ]
+  },
+  {
+    "id": "0034_status_hari",
+    "sql": [
+      "ALTER TABLE absen_manual ADD COLUMN status TEXT NOT NULL DEFAULT 'H' CHECK (status IN ('H', 'E', 'IT', 'S', 'I', 'A', 'L'));",
+      "ALTER TABLE salary_components ADD COLUMN uang_makan_harian INTEGER NOT NULL DEFAULT 0;",
+      "ALTER TABLE salary_components ADD COLUMN sakit_persen INTEGER NOT NULL DEFAULT 50 CHECK (sakit_persen BETWEEN 0 AND 100);",
+      "ALTER TABLE payroll_lines ADD COLUMN hari_sakit INTEGER NOT NULL DEFAULT 0;",
+      "ALTER TABLE payroll_lines ADD COLUMN hari_idle INTEGER NOT NULL DEFAULT 0;",
+      "ALTER TABLE payroll_lines ADD COLUMN upah_sakit INTEGER NOT NULL DEFAULT 0;",
+      "ALTER TABLE payroll_lines ADD COLUMN upah_idle INTEGER NOT NULL DEFAULT 0;"
+    ]
   }
 ];

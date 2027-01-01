@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Bagian, Kepala, Kosong, Lencana, Sel, Sub, Tab, Tabel, TanpaAkses } from "@/components/kantor/ui";
 import { PekerjaLepas } from "@/components/kantor/pekerja-lepas";
 import { lokasiAktif, MesinSidikJari } from "./mesin";
+import { IsiAbsen } from "./lembar";
 import { RekapBulanan } from "./rekap";
 import { formatJam, type ZonaWaktu } from "@/lib/format";
 import { konteksKantor, punya } from "@/lib/server/kantor";
@@ -22,6 +23,7 @@ export default async function Absensi({ searchParams }: { searchParams: Promise<
       aktif={aktif}
       item={[
         { id: "harian", label: "Harian", href: "/kantor/tim/absensi" },
+        ...(punya(ctx, ["hr", "direktur"]) ? [{ id: "isi", label: "Isi absen", href: "/kantor/tim/absensi?tab=isi" }] : []),
         { id: "bulanan", label: "Rekap bulanan", href: "/kantor/tim/absensi?tab=bulanan" },
         ...(punya(ctx, ["hr", "direktur"]) ? [{ id: "mesin", label: "Sidik jari", href: "/kantor/tim/absensi?tab=mesin" }] : []),
       ]}
@@ -33,6 +35,17 @@ export default async function Absensi({ searchParams }: { searchParams: Promise<
         <Kepala judul="Absensi" keterangan="Untuk pekerja yang tidak memakai aplikasi. Cukup menempelkan jari di mesin." aksi={<PekerjaLepas lokasi={await lokasiAktif(ctx)} />} />
         {navTab("mesin")}
         <MesinSidikJari ctx={ctx} />
+      </>
+    );
+  }
+  if (tab === "isi" && punya(ctx, ["hr", "direktur"])) {
+    const kini = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+    const pilih = t && /^\d{4}-\d{2}-\d{2}$/.test(t) && !Number.isNaN(Date.parse(t)) && t <= kini ? t : kini;
+    return (
+      <>
+        <Kepala judul="Absensi" keterangan="Untuk orang yang tidak absen lewat aplikasi atau sidik jari." />
+        {navTab("isi")}
+        <IsiAbsen ctx={ctx} tanggal={pilih} siteId={st} hariIni={kini} />
       </>
     );
   }

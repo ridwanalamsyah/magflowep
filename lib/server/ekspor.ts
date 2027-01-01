@@ -1,3 +1,4 @@
+import { hadirKerja } from "@/lib/status-hari";
 import { hpTampil } from "@/lib/mesin-absen";
 import { hitungTerima, KELOMPOK_UMUR, nilaiBaris, type BarisPenawaran, type BarisPesanan } from "@/lib/barang";
 import { muatPiutang } from "@/lib/server/piutang";
@@ -205,7 +206,7 @@ export const EKSPOR: Record<string, DefEkspor> = {
       const kode = new Map(r.site.map((s) => [s.id, s.kode]));
       return {
         judul: "Rekap absensi",
-        keterangan: `${namaBulan(bulan)} · periode ${r.mulai} s/d sebelum ${r.sampai} · huruf = kode site, * = absen manual HR`,
+        keterangan: `${namaBulan(bulan)} · periode ${r.mulai} s/d sebelum ${r.sampai} · huruf = kode site, * = absen manual HR, IT = menunggu pekerjaan, S = sakit, I = izin, A = tanpa kabar, L = libur`,
         berkas: `Absensi-${bulan}`,
         lembar: [
           lembar(
@@ -215,14 +216,23 @@ export const EKSPOR: Record<string, DefEkspor> = {
               { judul: "Jabatan", lebar: 18 },
               ...r.tanggal.map((t) => ({ judul: t.slice(8), lebar: 4.5 })),
               ...r.site.map((s) => ({ judul: `${s.kode} ${s.nama}`, tipe: "angka" as const, total: true, lebar: 14 })),
-              { judul: "Total hari", tipe: "angka", total: true, lebar: 10 },
+              { judul: "Hadir", tipe: "angka", total: true, lebar: 8 },
+              { judul: "Idle", tipe: "angka", total: true, lebar: 7 },
+              { judul: "Sakit", tipe: "angka", total: true, lebar: 7 },
+              { judul: "Izin / alfa", tipe: "angka", total: true, lebar: 10 },
             ],
             r.karyawan.map((k) => [
               k.nama,
               k.jabatan,
-              ...r.tanggal.map((t) => (k.hari[t] ? `${kode.get(k.hari[t].site) ?? "?"}${k.hari[t].manual ? "*" : ""}` : "")),
+              ...r.tanggal.map((t) => {
+                const h = k.hari[t];
+                return !h ? "" : hadirKerja(h.status) ? `${kode.get(h.site) ?? "?"}${h.manual ? "*" : ""}` : h.status;
+              }),
               ...r.site.map((s) => k.perSite[s.id] ?? 0),
               k.total,
+              k.idle,
+              k.sakit,
+              k.absen,
             ]),
           ),
           lembar(
@@ -245,7 +255,7 @@ export const EKSPOR: Record<string, DefEkspor> = {
       const { data: baris } = await ctx.sb
         .from("payroll_lines")
         .select(
-          "id, hari_masuk, lembur_jam, hari_sppd, gaji_pokok, tunjangan, uang_makan, transport, lembur, sppd, bonus, potongan_bpjs, pph21, pph21_dasar, potongan_lain, potongan_kasbon, bersih, catatan, employees!payroll_lines_employee_id_fkey(nik, nama, jabatan, rekening)",
+          "id, hari_masuk, hari_idle, hari_sakit, lembur_jam, hari_sppd, gaji_pokok, tunjangan, uang_makan, transport, lembur, sppd, bonus, potongan_bpjs, pph21, pph21_dasar, potongan_lain, potongan_kasbon, bersih, catatan, employees!payroll_lines_employee_id_fkey(nik, nama, jabatan, rekening)",
         )
         .eq("period_id", per.id);
       const { data: rinci } = await ctx.sb
@@ -256,8 +266,7 @@ export const EKSPOR: Record<string, DefEkspor> = {
       const biayaSite = new Map<string, { hari: number; biaya: number; orang: number }>();
       for (const r of rinci ?? []) {
         const nama = (rel<R>(r.sites)?.nama as string) ?? "Tanpa site";
-        if (!Number(r.hari)) continue;
-        perSite.set(r.line_id as string, [perSite.get(r.line_id as string), `${nama} ${r.hari} hr`].filter(Boolean).join(", "));
+        if (Number(r.hari)) perSite.set(r.line_id as string, [perSite.get(r.line_id as string), `${nama} ${r.hari} hr`].filter(Boolean).join(", "));
         const b = biayaSite.get(nama) ?? { hari: 0, biaya: 0, orang: 0 };
         const biaya = ["upah", "uang_makan", "transport", "tunjangan_site", "lembur", "bpjs"].reduce((n, k) => n + Number(r[k] ?? 0), 0);
         biayaSite.set(nama, { hari: b.hari + Number(r.hari), biaya: b.biaya + biaya, orang: b.orang + 1 });
@@ -277,6 +286,8 @@ export const EKSPOR: Record<string, DefEkspor> = {
               { judul: "Jabatan" },
               { judul: "Rekening" },
               { judul: "Hari masuk", tipe: "angka", total: true },
+              { judul: "Hari idle", tipe: "angka", total: true },
+              { judul: "Hari sakit", tipe: "angka", total: true },
               { judul: "Hari per site", lebar: 28 },
               { judul: "Jam lembur", tipe: "desimal", total: true },
               { judul: "Hari SPPD", tipe: "angka", total: true },
@@ -303,6 +314,8 @@ export const EKSPOR: Record<string, DefEkspor> = {
                 e?.jabatan as string,
                 e?.rekening as string,
                 Number(b.hari_masuk),
+                Number(b.hari_idle),
+                Number(b.hari_sakit),
                 perSite.get(b.id as string) ?? "",
                 Number(b.lembur_jam),
                 Number(b.hari_sppd),

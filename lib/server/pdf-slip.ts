@@ -23,6 +23,10 @@ export interface BarisSlip {
   rekening: string | null;
   skema: "bulanan" | "harian";
   hari_masuk: number;
+  hari_idle: number;
+  hari_sakit: number;
+  upah_idle: number;
+  upah_sakit: number;
   lembur_jam: number;
   hari_sppd: number;
   gaji_pokok: number;
@@ -69,7 +73,7 @@ export async function muatSlip(admin: KlienCloudflare, bulan: string, employeeId
   let q = admin
     .from("payroll_lines")
     .select(
-      "id, employee_id, hari_masuk, lembur_jam, hari_sppd, gaji_pokok, tunjangan, uang_makan, transport, lembur, sppd, bonus, thr, kompensasi, potongan_bpjs, bpjs_jht, bpjs_jp, bpjs_kes, bpjs_jht_p, bpjs_jp_p, bpjs_kes_p, bpjs_jkk_p, bpjs_jkm_p, pph21, potongan_lain, potongan_kasbon, bersih, catatan, employees!payroll_lines_employee_id_fkey(nama, nik, jabatan, status_kontrak, rekening)",
+      "id, employee_id, hari_masuk, hari_idle, hari_sakit, upah_idle, upah_sakit, lembur_jam, hari_sppd, gaji_pokok, tunjangan, uang_makan, transport, lembur, sppd, bonus, thr, kompensasi, potongan_bpjs, bpjs_jht, bpjs_jp, bpjs_kes, bpjs_jht_p, bpjs_jp_p, bpjs_kes_p, bpjs_jkk_p, bpjs_jkm_p, pph21, potongan_lain, potongan_kasbon, bersih, catatan, employees!payroll_lines_employee_id_fkey(nama, nik, jabatan, status_kontrak, rekening)",
     )
     .eq("period_id", per.id);
   if (employeeId) q = q.eq("employee_id", employeeId);
@@ -98,6 +102,10 @@ export async function muatSlip(admin: KlienCloudflare, bulan: string, employeeId
       rekening: e?.rekening ?? null,
       skema: skema.get(l.employee_id as string) ?? "bulanan",
       hari_masuk: n(l.hari_masuk),
+      hari_idle: n(l.hari_idle),
+      hari_sakit: n(l.hari_sakit),
+      upah_idle: n(l.upah_idle),
+      upah_sakit: n(l.upah_sakit),
       lembur_jam: n(l.lembur_jam),
       hari_sppd: n(l.hari_sppd),
       gaji_pokok: n(l.gaji_pokok),
@@ -173,7 +181,7 @@ function halSlip(h: Hal, d: DataSlip, b: BarisSlip) {
     ],
     [
       ["Status", `${STATUS_KONTRAK[b.status_kontrak ?? ""] ?? "-"}, gaji ${b.skema}`],
-      ["Kehadiran", `${b.hari_masuk} hari${b.lembur_jam ? `, lembur ${b.lembur_jam} jam` : ""}${b.hari_sppd ? `, dinas ${b.hari_sppd} hari` : ""}`],
+      ["Kehadiran", `${b.hari_masuk} hari${b.hari_idle ? `, idle ${b.hari_idle}` : ""}${b.hari_sakit ? `, sakit ${b.hari_sakit}` : ""}${b.lembur_jam ? `, lembur ${b.lembur_jam} jam` : ""}${b.hari_sppd ? `, dinas ${b.hari_sppd} hari` : ""}`],
       ["Rekening", b.rekening ?? "-"],
     ],
   ];
@@ -213,7 +221,9 @@ function halSlip(h: Hal, d: DataSlip, b: BarisSlip) {
   // Pendapatan & potongan
   const tunjSite = b.site.reduce((x, s) => x + s.tunjangan_site, 0);
   const pendapatan: [string, number][] = [
-    [b.skema === "harian" ? "Upah harian" : "Gaji pokok", b.gaji_pokok],
+    [b.skema === "harian" ? "Upah harian" : "Gaji pokok", b.gaji_pokok - b.upah_idle - b.upah_sakit],
+    [`Upah menunggu pekerjaan (${b.hari_idle} hari)`, b.upah_idle],
+    [`Upah sakit (${b.hari_sakit} hari)`, b.upah_sakit],
     ["Tunjangan jabatan", b.tunjangan - tunjSite],
     ["Tunjangan site", tunjSite],
     ["Uang makan", b.uang_makan],

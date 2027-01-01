@@ -1,3 +1,5 @@
+import { DAFTAR_STATUS_HARI } from "@/lib/status-hari";
+import { simpanLembarAbsen } from "@/lib/server/lembar-absen";
 import { randomUUID } from "node:crypto";
 import { STATUS_PTKP } from "@/lib/pajak";
 import { TARIF_JKK } from "@/lib/bpjs";
@@ -266,6 +268,8 @@ export const SKEMA = {
     tunjanganJabatan: z.number().int().min(0).optional(),
     tunjanganSiteHarian: z.number().int().min(0).optional(),
     tarifLemburJam: z.number().int().min(0).optional(),
+    uangMakanHarian: z.number().int().min(0).max(10_000_000).optional(),
+    sakitPersen: z.number().int().min(0).max(100, "Paling banyak 100 persen.").optional(),
     uangSppdHarian: z.number().int().min(0).optional(),
     skema: z.enum(["bulanan", "harian"]).optional(),
     upahHarian: z.number().int().min(0).optional(),
@@ -407,8 +411,13 @@ export const SKEMA = {
     catatan: z.string().trim().max(200).optional(),
   }),
   absen_manual_buat: z
-    .object({ employeeId: uuid, siteId: uuid, dari: tanggal, sampai: tanggal.optional(), alasan: teks(300) })
+    .object({ employeeId: uuid, siteId: uuid, dari: tanggal, sampai: tanggal.optional(), alasan: teks(300), status: z.enum(DAFTAR_STATUS_HARI).default("H") })
     .refine((d) => !d.sampai || d.sampai >= d.dari, { message: "Tanggal akhir sebelum tanggal awal." }),
+  absen_lembar: z.object({
+    siteId: uuid,
+    tanggal,
+    orang: z.array(z.object({ employeeId: uuid, status: z.enum(DAFTAR_STATUS_HARI), jam: z.number().min(0).max(16).multipleOf(0.5) })).min(1).max(200),
+  }),
   absen_manual_hapus: z.object({ id: uuid }),
   kasbon_buat: z.object({
     employeeId: uuid,
@@ -1385,6 +1394,8 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
         tunjangan_site_harian: d.tunjanganSiteHarian ?? 0,
         tarif_lembur_jam: d.tarifLemburJam ?? 0,
         uang_sppd_harian: d.uangSppdHarian ?? 0,
+        uang_makan_harian: d.uangMakanHarian ?? 0,
+        sakit_persen: d.sakitPersen ?? 50,
         skema: d.skema ?? "bulanan",
         upah_harian: d.upahHarian ?? 0,
         ...(d.statusPtkp !== undefined ? { status_ptkp: d.statusPtkp || null } : {}),
@@ -1904,6 +1915,7 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
         site_id: d.siteId,
         tanggal: new Date(mulai + i * 86_400_000).toISOString().slice(0, 10),
         alasan: d.alasan,
+        status: d.status,
         dibuat_oleh: ctx.pegawai.id,
       }));
       const { data: r, error } = await ctx.admin
@@ -1912,6 +1924,11 @@ async function jalankan(ctx: Konteks, aksi: Aksi, data: unknown): Promise<Record
         .select("id");
       if (error) galatDb(error, "Absen manual gagal disimpan.");
       return { jumlah: r?.length ?? 0 };
+    }
+
+    case "absen_lembar": {
+      wajibPeran(ctx, ["hr", "direktur"]);
+      return simpanLembarAbsen(ctx, data as D<"absen_lembar">);
     }
 
     case "absen_manual_hapus": {

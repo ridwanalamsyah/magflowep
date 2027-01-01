@@ -5,12 +5,15 @@ import { Bagian, Kosong, Saring, Sel, Sub, Tabel } from "@/components/kantor/ui"
 import { punya } from "@/lib/server/kantor";
 import type { Konteks as KonteksKantor } from "@/lib/server/konteks";
 import { muatRekapAbsen } from "@/lib/server/rekap-absen";
+import { ALASAN_LEMBAR, DAFTAR_STATUS_HARI, hadirKerja, STATUS_HARI, type StatusHari } from "@/lib/status-hari";
 import { TombolUnduh } from "@/components/kantor/unduh";
 
+const NADA: Partial<Record<StatusHari, string>> = { IT: "bg-lembut text-aksen", S: "bg-lembut-waspada text-peringatan", A: "bg-lembut-bahaya text-bahaya" };
 const WARNA = ["#0549A4", "#B6302A", "#1F8A4C", "#B26B00", "#6B3FA0", "#0E7C86", "#8A4B2B", "#4A5568"];
 
 export async function RekapBulanan({ ctx, bulan, siteId }: { ctx: KonteksKantor; bulan: string; siteId?: string }) {
   const r = await muatRekapAbsen(ctx.sb, ctx.admin, bulan, siteId);
+  const manual = r.manual.filter((m) => m.alasan !== ALASAN_LEMBAR);
   const hr = punya(ctx, ["hr", "direktur"]);
   const warna = new Map(r.site.map((s, i) => [s.id, WARNA[i % WARNA.length]]));
   const kode = new Map(r.site.map((s) => [s.id, s]));
@@ -51,7 +54,7 @@ export async function RekapBulanan({ ctx, bulan, siteId }: { ctx: KonteksKantor;
         aktif={siteId ?? ""}
         item={[
           { id: "", label: "Semua site", href: q({ site: "" }) },
-          ...r.site.map((s) => ({
+          ...r.site.filter((s) => s.hari > 0 || s.id === siteId).map((s) => ({
             id: s.id,
             href: q({ site: s.id }),
             label: (
@@ -85,7 +88,10 @@ export async function RekapBulanan({ ctx, bulan, siteId }: { ctx: KonteksKantor;
                       {s.kode}
                     </th>
                   ))}
-                  <th className="px-3 py-2 text-right font-medium">Total</th>
+                  <th className="px-2 py-2 text-right font-medium">Hadir</th>
+                  <th className="px-2 py-2 text-right font-medium">Idle</th>
+                  <th className="px-2 py-2 text-right font-medium">Sakit</th>
+                  <th className="px-3 py-2 text-right font-medium">Izin, alfa</th>
                 </tr>
               </thead>
               <tbody>
@@ -99,7 +105,11 @@ export async function RekapBulanan({ ctx, bulan, siteId }: { ctx: KonteksKantor;
                       const h = k.hari[t];
                       return (
                         <td key={t} className={`px-0.5 py-1.5 text-center ${hariMinggu(t) ? "bg-lembut-bahaya" : ""}`}>
-                          {h ? (
+                          {h && !hadirKerja(h.status) ? (
+                            <span title={`${STATUS_HARI[h.status]}, ${kode.get(h.site)?.nama ?? "Site"}`} className={`inline-flex size-6 items-center justify-center rounded-md text-[11px] font-semibold ${NADA[h.status] ?? "text-samar"}`}>
+                              {h.status}
+                            </span>
+                          ) : h ? (
                             <span
                               title={`${kode.get(h.site)?.nama ?? "Site"}${h.manual ? " (absen manual)" : ""}`}
                               className="inline-flex size-6 items-center justify-center rounded-md text-[11px] font-semibold text-white"
@@ -116,7 +126,10 @@ export async function RekapBulanan({ ctx, bulan, siteId }: { ctx: KonteksKantor;
                         {k.perSite[s.id] ?? ""}
                       </td>
                     ))}
-                    <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-teks">{k.total}</td>
+                    <td className="px-2 py-1.5 text-right font-semibold tabular-nums text-teks">{k.total}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums text-teks">{k.idle || ""}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums text-teks">{k.sakit || ""}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-teks">{k.absen || ""}</td>
                   </tr>
                 ))}
               </tbody>
@@ -124,7 +137,7 @@ export async function RekapBulanan({ ctx, bulan, siteId }: { ctx: KonteksKantor;
           </div>
         )}
       </Bagian>
-      <p className="text-[12px] text-samar">Kotak berwarna = hadir di site tersebut. Kotak pudar = absen manual dari HR. Hari Minggu diberi latar merah muda.</p>
+      <p className="text-[12px] text-samar">Kotak berwarna = hadir di site tersebut. Kotak pudar = absen susulan dari HR. IT = menunggu pekerjaan, S = sakit, I = izin, A = tanpa kabar, L = libur. Hari Minggu diberi latar merah muda.</p>
 
       {hr && (
         <Bagian judul="Absen manual" keterangan="Untuk karyawan yang lupa absen, HP rusak, atau memindahkan data absen lama dari Excel. Tanggal yang sudah punya absen tidak digandakan.">
@@ -135,18 +148,20 @@ export async function RekapBulanan({ ctx, bulan, siteId }: { ctx: KonteksKantor;
             isian={[
               { nama: "employeeId", label: "Karyawan", tipe: "pilih", wajib: true, opsi: (await semuaKaryawan(ctx)).map((k) => ({ nilai: k.id, label: k.nama })) },
               { nama: "siteId", label: "Site", tipe: "pilih", wajib: true, bawaan: siteId, opsi: r.site.map((s) => ({ nilai: s.id, label: s.nama })) },
+              { nama: "status", label: "Status", tipe: "pilih", wajib: true, bawaan: "H", opsi: DAFTAR_STATUS_HARI.map((s) => ({ nilai: s, label: STATUS_HARI[s] })) },
               { nama: "dari", label: "Dari tanggal", tipe: "tanggal", wajib: true },
               { nama: "sampai", label: "Sampai tanggal", tipe: "tanggal", petunjuk: "Kosongkan bila hanya satu hari." },
               { nama: "alasan", label: "Alasan", tipe: "teks", wajib: true, lebar: "penuh" },
             ]}
           />
-          {r.manual.length > 0 && (
+          {manual.length > 0 && (
             <div className="mt-5">
-              <Tabel kepala={["Tanggal", "Karyawan", "Site", "Alasan", ""]}>
-                {r.manual.map((m) => (
+              <Tabel kepala={["Tanggal", "Karyawan", "Status", "Site", "Alasan", ""]}>
+                {manual.map((m) => (
                   <tr key={m.id}>
                     <Sel>{m.tanggal}</Sel>
                     <Sel>{namaEmp.get(m.employee_id) ?? "Karyawan"}</Sel>
+                    <Sel>{STATUS_HARI[m.status] ?? "Hadir"}</Sel>
                     <Sel>
                       {kode.get(m.site_id)?.nama ?? "Site"}
                       <Sub>{kode.get(m.site_id)?.kode}</Sub>
