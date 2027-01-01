@@ -6,7 +6,7 @@ import { FormLembar } from "@/components/kantor/form-lembar";
 import { bolehKelola } from "@/lib/server/kelola-data";
 import Link from "next/link";
 import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
-import { Angka, Bagian, Kepala, Kosong, Lencana, Saring, Sel, Sub, Tabel, TanpaAkses } from "@/components/kantor/ui";
+import { Angka, Bagian, Kepala, Kosong, Lencana, Saring, Sel, Sub, Tab, Tabel, TanpaAkses } from "@/components/kantor/ui";
 import { formatRupiah, formatRupiahRingkas, formatTanggalPendek } from "@/lib/format";
 import { terbukaDanTerbaru } from "@/lib/server/daftar";
 import { konteksKantor, punya, punyaGlobal } from "@/lib/server/kantor";
@@ -14,7 +14,7 @@ import { saranVendor } from "@/lib/server/klien-tersimpan";
 import { AksiTagihan } from "./aksi-tagihan";
 import { Arsip, DaftarKontrak, ProfilKop } from "./penagihan";
 import { ArusKasHalaman, Jaminan } from "./lanjutan";
-import { Pembukuan } from "./buku";
+import { bacaBulan, Pembukuan, PilihBulan } from "./buku";
 import { Pajak } from "./pajak";
 import { akunSah, AKUN, OPSI_TAGIHAN_VENDOR } from "@/lib/akun";
 import { TombolUnduh } from "@/components/kantor/unduh";
@@ -266,7 +266,11 @@ export default async function Keuangan({ searchParams }: { searchParams: Promise
     );
   }
 
-  const { data } = await terbukaDanTerbaru(() => ctx.sb.from("bank_transactions").select("id, tanggal, keterangan, arah, nominal, referensi_tipe, referensi_no, akun, status").order("tanggal", { ascending: false }), (q) => q.eq("status", "perlu_cek"), 200);
+  const perBulan = lihat === "bulan";
+  const kini = hariIni.slice(0, 7);
+  const bulanBank = perBulan ? bacaBulan(bulan, String((await ctx.sb.from("bank_transactions").select("tanggal").lte("tanggal", hariIni).order("tanggal", { ascending: false }).limit(1)).data?.[0]?.tanggal ?? kini).slice(0, 7)) : kini;
+  const mutasi = () => ctx.sb.from("bank_transactions").select("id, tanggal, keterangan, arah, nominal, referensi_tipe, referensi_no, akun, status, projects(nama)").order("tanggal", { ascending: false });
+  const { data } = perBulan ? await mutasi().gte("tanggal", `${bulanBank}-01`).lte("tanggal", `${bulanBank}-31`) : await terbukaDanTerbaru(mutasi, (q) => q.eq("status", "perlu_cek"), 200);
   const rows = data ?? [];
   return (
     <>
@@ -294,16 +298,25 @@ export default async function Keuangan({ searchParams }: { searchParams: Promise
             ]}
           />
         </Bagian>
+        <Tab
+          aktif={perBulan ? "bulan" : "terbaru"}
+          item={[
+            { id: "terbaru", label: "Terbaru dan perlu dicek", href: "/kantor/keuangan?tab=bank" },
+            { id: "bulan", label: "Per bulan", href: "/kantor/keuangan?tab=bank&lihat=bulan" },
+          ]}
+        />
+        {perBulan && <PilihBulan dasar="/kantor/keuangan?tab=bank&lihat=bulan" bulan={bulanBank} status={<span className="text-label text-teks-2">{rows.length} mutasi</span>} />}
         <Bagian rapat>
           {rows.length === 0 ? (
             <div className="p-5">
-              <Kosong>Belum ada mutasi yang diimpor.</Kosong>
+              <Kosong>{perBulan ? "Tidak ada mutasi di bulan ini." : "Belum ada mutasi yang diimpor."}</Kosong>
             </div>
           ) : (
             <div className="px-5">
               <Tabel kepala={["Tanggal", "Keterangan", "Nominal", "Untuk", "Status", ""]} kanan={[2]} ringkas={2}>
                 {rows.map((r) => {
                   const [l, n] = lb(BANK, r.status);
+                  const proyek = (r.projects as unknown as { nama?: string } | null)?.nama;
                   return (
                     <tr key={r.id as string}>
                       <Sel>{formatTanggalPendek(r.tanggal as string)}</Sel>
@@ -314,7 +327,10 @@ export default async function Keuangan({ searchParams }: { searchParams: Promise
                           {formatRupiah(Number(r.nominal))}
                         </span>
                       </Sel>
-                      <Sel>{r.referensi_no ? `${r.referensi_tipe === "biaya_bank" ? "Biaya bank" : r.referensi_no}` : akunSah(r.akun) ? AKUN[r.akun][1] : <span className="text-samar">–</span>}</Sel>
+                      <Sel>
+                        {r.referensi_no ? `${r.referensi_tipe === "biaya_bank" ? "Biaya bank" : r.referensi_no}` : akunSah(r.akun) ? AKUN[r.akun][1] : <span className="text-samar">–</span>}
+                        {proyek ? <Sub>{proyek}</Sub> : null}
+                      </Sel>
                       <Sel>
                         <Lencana nada={n}>{l}</Lencana>
                       </Sel>

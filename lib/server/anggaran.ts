@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import { AKUN_BIAYA } from "../akun.ts";
 import { cocokProyek, type AnggaranProyek } from "../anggaran.ts";
 
 /**
@@ -18,6 +19,7 @@ export async function muatAnggaran(db: D1Database): Promise<AnggaranProyek[]> {
     semua<Jumlah>("SELECT s.project_id, SUM(CASE WHEN d.status = 'selesai' AND d.realisasi IS NOT NULL THEN d.realisasi ELSE d.nominal END) AS n FROM dana_operasional d JOIN sites s ON s.id = d.site_id WHERE d.status IN ('dicairkan', 'selesai') GROUP BY s.project_id"),
     semua<Jumlah>("SELECT project_id, SUM(nominal) AS n FROM reimbursements WHERE status = 'disetujui' AND project_id IS NOT NULL GROUP BY project_id"),
     semua<Jumlah>("SELECT project_id, SUM(bbm_rp) AS n FROM vehicle_logs WHERE bbm_rp > 0 AND project_id IS NOT NULL GROUP BY project_id"),
+    semua<Jumlah>(`SELECT project_id, SUM(CASE arah WHEN 'keluar' THEN nominal ELSE -nominal END) AS n FROM bank_transactions WHERE project_id IS NOT NULL AND akun IN (${AKUN_BIAYA.map((a) => `'${a}'`).join(", ")}) GROUP BY project_id`),
     semua<Jumlah>("SELECT project_id, SUM(ROUND(-jumlah * harga)) AS n FROM stok_mutasi WHERE harga > 0 AND project_id IS NOT NULL GROUP BY project_id"),
   ]);
   const dari = (x: Jumlah[], id: string) => Number(x.find((j) => j.project_id === id)?.n ?? 0);

@@ -1,4 +1,5 @@
 import { Kelola } from "@/components/kantor/kelola";
+import { kalibrasiTerisi } from "@/lib/kalibrasi";
 import { bolehKelola } from "@/lib/server/kelola-data";
 import { FormAksi, TombolAksi } from "@/components/kantor/aksi";
 import { Bagian, Kepala, Kosong, Lencana, Sel, Sub, Tabel, TanpaAkses } from "@/components/kantor/ui";
@@ -65,8 +66,8 @@ export default async function Gudang({ searchParams }: { searchParams: Promise<{
                           <Sub>{a.dipegang_oleh ? nama.get(a.dipegang_oleh as string) : ((a.lokasi as string) ?? "Gudang")}</Sub>
                         </Sel>
                         <Sel>
-                          <span className={habis ? "text-bahaya" : segera ? "text-peringatan" : ""}>{formatTanggalPendek(a.kalibrasi_sampai as string)}</span>
-                          {habis && <Sub>Sudah habis</Sub>}
+                          <span className={habis ? "text-bahaya" : segera ? "text-peringatan" : ""}>{kalibrasiTerisi(a.kalibrasi_sampai) ? formatTanggalPendek(a.kalibrasi_sampai as string) : "Belum diisi"}</span>
+                          {habis && <Sub>{kalibrasiTerisi(a.kalibrasi_sampai) ? "Sudah habis" : "Isi dulu supaya bisa dipinjam"}</Sub>}
                         </Sel>
                         <Sel>
                           {h ? (

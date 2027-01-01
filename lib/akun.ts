@@ -72,10 +72,13 @@ export const OPSI_AKUN = DAFTAR_AKUN.map((a) => ({ nilai: a as string, label: la
 export const OPSI_BANK = opsi([
   ["kliring", "Sudah dicatat di panel (gaji, reimburse, dana site, kasbon, aset, investor)"],
   ["piutang", "Pembayaran tagihan klien"], ["hutang", "Pembayaran tagihan vendor"], ["uangMukaKlien"], ["kasKecil", "Isi atau setor kas kecil"],
-  ["hutangPph21", "Setor PPh 21"], ["hutangPphLain", "Setor PPh 23 dan PPh 4(2)"], ["ppnKeluaran", "Setor PPN"], ["pph25Dimuka", "Setor PPh 25"], ["hutangPphBadan", "Setor PPh badan tahunan"], ["pphFinal", "Setor sendiri PPh final jasa konstruksi"], ["hutangBpjs", "Setor BPJS"],
+  ["upahProyek", "Gaji dan kasbon proyek yang tidak dicatat di payroll"], ["bebanGaji", "Gaji kantor yang tidak dicatat di payroll"], ["biayaSubkon"], ["biayaSite"],
+  ["hutangPph21", "Setor PPh 21"], ["hutangPphLain", "Setor PPh 23 dan PPh 4(2)"], ["ppnKeluaran", "Setor PPN"], ["pph25Dimuka", "Setor PPh 25"], ["hutangPphBadan", "Setor PPh badan tahunan"], ["pphFinal", "Setor sendiri PPh final jasa konstruksi"], ["hutangBpjs", "Setor BPJS"], ["bebanBpjs", "Bayar BPJS yang tidak dicatat di payroll"],
   ["modal", "Setoran modal pemilik"], ["dividen"], ["pinjaman", "Terima atau bayar pokok pinjaman"], ["bebanBunga"], ["bungaBank"], ["pendapatanLain"],
   ["biayaProyek"], ["biayaSewaAlat"], ["persediaan"], ["bebanSewa"], ["bebanUtilitas"], ["bebanKendaraan"], ["bebanJasa"], ["bebanPemasaran"], ["bebanAsuransi"], ["bebanOps"], ["biayaBank"], ["dibayarDimuka"], ["dendaPajak"], ["bebanLain"], ["hutangLain"],
 ]);
+/** Uang bank dengan kegunaan ini menjadi biaya proyek bila proyeknya diisi; kliring, pajak, dan hutang tidak. */
+export const AKUN_BIAYA = (Object.keys(AKUN) as Akun[]).filter((a) => AKUN[a][2] === "beban" && /^[567]/.test(AKUN[a][0]));
 export const bankSah = (v: unknown): v is Akun => OPSI_BANK.some((o) => o.nilai === v);
 
 export const OPSI_TAGIHAN_VENDOR = opsi([

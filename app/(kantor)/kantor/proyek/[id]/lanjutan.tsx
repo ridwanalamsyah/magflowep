@@ -262,7 +262,7 @@ export async function Biaya({ ctx, id, kelola }: { ctx: Ctx; id: string; kelola:
 
       {bagi && <ModalDanBagiHasil x={bagi} />}
 
-      <Bagian judul="Pembayaran dari klien" keterangan={b.nilaiKontrak ? `Sudah dibayar ${formatRupiah(b.diterima)} dari nilai proyek ${formatRupiah(b.nilaiKontrak)}.` : undefined}>
+      <Bagian judul="Pembayaran dari klien" keterangan={b.nilaiKontrak ? `Sudah dibayar ${formatRupiah(b.diterima)} dari nilai proyek ${formatRupiah(b.nilaiKontrak)}, belum termasuk PPN.` : undefined}>
         {(inv ?? []).length ? (
           <Tabel kepala={["Pembayaran", "Jatuh tempo", "Nominal", "Status"]} kanan={[2]} ringkas={3}>
             {(inv ?? []).map((x, i) => {
@@ -285,12 +285,12 @@ export async function Biaya({ ctx, id, kelola }: { ctx: Ctx; id: string; kelola:
         ) : (
           <Kosong>Belum ada tagihan ke klien.</Kosong>
         )}
-        {b.nilaiKontrak > b.tertagih && (inv ?? []).length > 0 && <p className="mt-3 text-label text-samar">{formatRupiah(b.nilaiKontrak - b.tertagih)} belum ditagih.</p>}
+        {b.nilaiKontrak > b.tertagih && (inv ?? []).length > 0 && <p className="mt-3 text-label text-samar">{formatRupiah(b.nilaiKontrak - b.tertagih)} belum ditagih, sebelum PPN.</p>}
       </Bagian>
 
       <Bagian
         judul="RAB vs realisasi"
-        keterangan="Realisasi terkumpul otomatis dari PO disetujui, opname subkon, biaya site di payroll, dana operasional, reimburse, dan BBM kendaraan proyek."
+        keterangan="Realisasi terkumpul otomatis dari PO disetujui, opname subkon, biaya site di payroll, dana operasional, reimburse, BBM kendaraan, dan mutasi bank yang diberi nama proyek ini."
         aksi={<TombolUnduh href={`/api/kantor/ekspor/biaya_proyek?proyek=${id}`} label="Excel" />}
       >
         <Tabel kepala={["Kategori", "RAB", "Realisasi", "Sisa", "Serapan"]} kanan={[1, 2, 3, 4]} ringkas={4}>
@@ -318,12 +318,12 @@ export async function Biaya({ ctx, id, kelola }: { ctx: Ctx; id: string; kelola:
         </Tabel>
       </Bagian>
 
-      <Bagian judul="Laba rugi proyek" keterangan="Ringkasan sederhana: pendapatan = tagihan terbit (bukan draf); biaya = realisasi di atas.">
+      <Bagian judul="Laba rugi proyek" keterangan="Ringkasan sederhana: pendapatan = tagihan terbit sebelum PPN (bukan draf); biaya = realisasi di atas.">
         <dl className="grid gap-x-8 gap-y-2 text-isi sm:grid-cols-2">
           {[
             ["Nilai kontrak", b.nilaiKontrak],
             ["Pendapatan ditagih", b.tertagih],
-            ["Kas diterima", b.diterima],
+            ["Tagihan sudah dibayar", b.diterima],
             ["Biaya realisasi", -b.totalReal],
             ["Laba kotor berjalan", b.labaBerjalan],
             ["Proyeksi laba (kontrak − RAB)", b.labaRencana],

@@ -92,7 +92,14 @@ export default async function DanaSite({ searchParams }: { searchParams: Promise
                       <Sel>
                         {d.keperluan as string}
                         {rinci.length > 1 || (rinci[0] && rinci[0].uraian !== d.keperluan) ? (
-                          <Sub>{rinci.map((r) => `${r.uraian} ${r.qty}${r.satuan ? ` ${r.satuan}` : ""} × ${formatRupiah(r.harga)}`).join(" · ")}</Sub>
+                          rinci.length > 6 ? (
+                            <details className="text-label text-samar">
+                              <summary className="inline-flex min-h-11 cursor-pointer items-center">Lihat {rinci.length} rincian</summary>
+                              <ul className="space-y-1">{rinci.map((r, i) => <li key={i}>{r.uraian}, {r.qty === 1 && !r.satuan ? "" : `${r.qty} ${r.satuan ?? ""} × `}{formatRupiah(r.harga)}</li>)}</ul>
+                            </details>
+                          ) : (
+                            <Sub>{rinci.map((r) => `${r.uraian} ${r.qty}${r.satuan ? ` ${r.satuan}` : ""} × ${formatRupiah(r.harga)}`).join(" · ")}</Sub>
+                          )
                         ) : null}
                         {d.catatan_penyetuju ? <Sub>Catatan: {d.catatan_penyetuju as string}</Sub> : null}
                       </Sel>

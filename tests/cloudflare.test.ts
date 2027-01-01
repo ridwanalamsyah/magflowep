@@ -297,7 +297,8 @@ test("total biaya di daftar proyek sama dengan rincian di halaman proyek", async
       INSERT INTO dana_operasional (site_id, diajukan_oleh, keperluan, nominal, status, realisasi) VALUES ('s${k}', '${karyawan}', 'uji', 900, 'selesai', ${k * 13}), ('s${k}', '${karyawan}', 'uji', 800, 'dicairkan', NULL), ('s${k}', '${karyawan}', 'uji', 70000, 'disetujui', NULL);
       INSERT INTO reimbursements (employee_id, project_id, kategori, tanggal, nominal, keterangan, struk_url, status) VALUES ('${karyawan}', '${p.id}', 'material', '2031-01-01', ${k * 17}, 'x', 'y', 'disetujui'), ('${karyawan}', '${p.id}', 'makan', '2031-01-01', 60000, 'x', 'y', 'menunggu');
       INSERT INTO vehicle_logs (vehicle_id, employee_id, project_id, tanggal, tujuan, km_awal, bbm_rp) VALUES ('v1', '${karyawan}', '${p.id}', '2031-01-01', 't', 1, ${k * 19});
-      INSERT INTO subcon_opnames (subkon, pekerjaan, proyek_nama, persen_opname, nominal_termin, status) VALUES ('s', 'p', '${p.kode} tahap 1', 10, ${k * 23}, 'disetujui'), ('s', 'p', '${p.kode}', 10, 40000, 'menunggu')`);
+      INSERT INTO subcon_opnames (subkon, pekerjaan, proyek_nama, persen_opname, nominal_termin, status) VALUES ('s', 'p', '${p.kode} tahap 1', 10, ${k * 23}, 'disetujui'), ('s', 'p', '${p.kode}', 10, 40000, 'menunggu');
+      INSERT INTO bank_transactions (tanggal, keterangan, arah, nominal, akun, project_id) VALUES ('2031-01-02', 'x', 'keluar', ${k * 29}, 'upahProyek', '${p.id}'), ('2031-01-03', 'x', 'keluar', 31, 'biayaBank', '${p.id}'), ('2031-01-03', 'x', 'masuk', 7, 'biayaSite', '${p.id}'), ('2031-01-03', 'x', 'keluar', 90000, 'kliring', '${p.id}'), ('2031-01-03', 'x', 'keluar', 80000, 'ppnKeluaran', '${p.id}'), ('2031-01-03', 'x', 'keluar', 70000, 'upahProyek', NULL)`);
   }
   const ringkas = await muatAnggaran(db);
   assert.ok(ringkas.length >= 2);
@@ -306,6 +307,8 @@ test("total biaya di daftar proyek sama dengan rincian di halaman proyek", async
     const b = await muatBiayaProyek(klien, a.id);
     assert.equal(a.rab, b.totalRab, a.kode);
     assert.equal(a.biaya, b.totalReal, a.kode);
+    const bank = b.rincian.filter((r) => r.sumber === "Mutasi bank").reduce((s, r) => s + r.nilai, 0);
+    assert.equal((bank - 24) % 29, 0, "kliring, pajak, dan baris tanpa proyek tidak dihitung");
   }
 });
 

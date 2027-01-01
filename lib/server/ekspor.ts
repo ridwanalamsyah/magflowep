@@ -1,3 +1,4 @@
+import { kalibrasiTerisi } from "@/lib/kalibrasi";
 import { hadirKerja } from "@/lib/status-hari";
 import { hpTampil } from "@/lib/mesin-absen";
 import { hitungTerima, KELOMPOK_UMUR, nilaiBaris, type BarisPenawaran, type BarisPesanan } from "@/lib/barang";
@@ -9,7 +10,7 @@ import { LABEL_STATUS_PROYEK, progresProyek } from "@/lib/server/proyek";
 import { KATEGORI_BIAYA, LABEL_KATEGORI, muatBiayaProyek } from "@/lib/server/biaya-proyek";
 import { muatPerkiraanKas } from "@/lib/server/kas";
 import { muatArusKas } from "@/lib/server/keuangan-lanjutan";
-import { AKUN, DAFTAR_AKUN, labelAkun } from "@/lib/akun";
+import { AKUN, akunSah, DAFTAR_AKUN, labelAkun } from "@/lib/akun";
 import { akhirBulan, akumulasi, bukuBesar, dipungutPembeli, labaRugi, neraca, neracaSaldo, tanggalBill, tanggalInvoice, type BarisLaporan } from "@/lib/buku";
 import { hargaInvoice, JENIS_LAPOR, OBJEK } from "@/lib/pajak-masa";
 import { hariIniWib, muatBuku, muatJurnal, muatPajakMasa, muatPajakTahunan } from "@/lib/server/buku";
@@ -516,8 +517,8 @@ export const EKSPOR: Record<string, DefEkspor> = {
             [{ judul: "Pos", lebar: 32 }, { judul: "Nilai", tipe: "rupiah" }],
             [
               ["Nilai kontrak", b.nilaiKontrak],
-              ["Pendapatan ditagih", b.tertagih],
-              ["Kas diterima", b.diterima],
+              ["Pendapatan ditagih (sebelum PPN)", b.tertagih],
+              ["Tagihan sudah dibayar (sebelum PPN)", b.diterima],
               ["Biaya realisasi", b.totalReal],
               ["Laba kotor berjalan", b.labaBerjalan],
               ["Proyeksi laba (kontrak − RAB)", b.labaRencana],
@@ -1111,7 +1112,7 @@ export const EKSPOR: Record<string, DefEkspor> = {
     peran: ["finance", "direktur"],
     async muat(ctx, q) {
       const bulan = bacaBulan(q);
-      let qb = ctx.sb.from("bank_transactions").select("tanggal, keterangan, arah, nominal, referensi_tipe, referensi_no, status").order("tanggal", { ascending: false });
+      let qb = ctx.sb.from("bank_transactions").select("tanggal, keterangan, arah, nominal, referensi_tipe, referensi_no, status, akun, projects(nama)").order("tanggal", { ascending: false });
       if (bulan) {
         const [a, b] = rentangBulan(bulan);
         qb = qb.gte("tanggal", a).lt("tanggal", b);
@@ -1124,12 +1125,14 @@ export const EKSPOR: Record<string, DefEkspor> = {
         lembar: [
           lembar(
             "Mutasi",
-            [{ judul: "Tanggal", tipe: "tanggal" }, { judul: "Keterangan", lebar: 44 }, { judul: "Masuk", tipe: "rupiah", total: true }, { judul: "Keluar", tipe: "rupiah", total: true }, { judul: "Cocok dengan" }, { judul: "Status" }],
+            [{ judul: "Tanggal", tipe: "tanggal" }, { judul: "Keterangan", lebar: 44 }, { judul: "Masuk", tipe: "rupiah", total: true }, { judul: "Keluar", tipe: "rupiah", total: true }, { judul: "Untuk", lebar: 24 }, { judul: "Proyek", lebar: 28 }, { judul: "Cocok dengan" }, { judul: "Status" }],
             (data ?? []).map((m) => [
               m.tanggal as string,
               m.keterangan as string,
               m.arah === "masuk" ? Number(m.nominal) : null,
               m.arah === "masuk" ? null : Number(m.nominal),
+              akunSah(m.akun) ? AKUN[m.akun][1] : "",
+              (rel<R>(m.projects)?.nama as string) ?? "",
               m.referensi_no ? `${m.referensi_tipe === "invoice" ? "Tagihan" : m.referensi_tipe === "vendor_bill" ? "Hutang" : String(m.referensi_tipe ?? "")} ${m.referensi_no}` : "",
               label(L_BANK, m.status),
             ]),
@@ -1289,8 +1292,8 @@ export const EKSPOR: Record<string, DefEkspor> = {
               a.nama as string,
               label(L_ALAT, a.status),
               a.dipegang_oleh ? nama.get(a.dipegang_oleh as string) : ((a.lokasi as string) ?? "Gudang"),
-              a.kalibrasi_sampai as string,
-              statusBerlaku(a.kalibrasi_sampai),
+              kalibrasiTerisi(a.kalibrasi_sampai),
+              kalibrasiTerisi(a.kalibrasi_sampai) ? statusBerlaku(a.kalibrasi_sampai) : "Belum diisi",
             ]),
           ),
           lembar(

@@ -1,3 +1,4 @@
+import { kalibrasiTerisi } from "@/lib/kalibrasi";
 import { formatTanggalPendek } from "@/lib/format";
 import type { KlienCloudflare } from "@/lib/cloudflare/client";
 import { BUTIR_PADAM, hitungLemburJam, namaInsiden, type AksiHp, type DataAksi } from "@/lib/kontrak/hp";
@@ -854,7 +855,7 @@ export async function simpanUji(
     const { data: a } = await ctx.sb.from("equipment_assets").select("kode_aset, nama, kalibrasi_sampai").eq("kode_aset", d.alatKode).maybeSingle();
     if (!a) throw new GalatApi(404, "Alat ukur tidak terdaftar.", "alat_tidak_ada");
     // Yang dilihat adalah kalibrasi pada hari pengujian, bukan hari laporan dikirim.
-    if (String(a.kalibrasi_sampai) < tanggal) throw new GalatApi(422, `${a.nama} sudah lewat kalibrasi pada tanggal uji (${a.kalibrasi_sampai}).`, "kalibrasi_lewat");
+    if (String(a.kalibrasi_sampai) < tanggal) throw new GalatApi(422, kalibrasiTerisi(a.kalibrasi_sampai) ? `${a.nama} sudah lewat kalibrasi pada tanggal uji (${a.kalibrasi_sampai}).` : `Tanggal kalibrasi ${a.nama} belum diisi. Minta kantor melengkapinya dulu.`, "kalibrasi_lewat");
     alat = `${a.nama} (${a.kode_aset} · kalibrasi s.d. ${formatTanggalPendek(String(a.kalibrasi_sampai))})`;
   }
   const nilai = nilaiUji(normalisasiKolom(tpl?.kolom, Number(tpl?.batas_galat ?? 0.5)), d.nilai);
@@ -906,7 +907,7 @@ async function asetDariKode(ctx: Konteks, kode: string) {
 const alat_pinjam: Penangan<"alat_pinjam"> = async (ctx, d) => {
   const a = await asetDariKode(ctx, d.kode);
   if (String(a.kalibrasi_sampai) < tanggalLokal("Asia/Jakarta")) {
-    throw new GalatApi(422, `${a.nama} lewat kalibrasi (${a.kalibrasi_sampai}) dan diblokir untuk dipinjam.`, "kalibrasi_lewat");
+    throw new GalatApi(422, kalibrasiTerisi(a.kalibrasi_sampai) ? `${a.nama} lewat kalibrasi (${a.kalibrasi_sampai}) dan diblokir untuk dipinjam.` : `Tanggal kalibrasi ${a.nama} belum diisi, jadi belum bisa dipinjam. Minta kantor melengkapinya dulu.`, "kalibrasi_lewat");
   }
   if (a.status === "dipinjam" && a.dipegang_oleh !== ctx.pegawai.id) {
     throw new GalatApi(409, `${a.nama} sedang dipinjam rekan lain.`, "sedang_dipinjam");

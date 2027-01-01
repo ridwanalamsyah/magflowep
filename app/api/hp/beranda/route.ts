@@ -1,3 +1,4 @@
+import { kalibrasiTerisi } from "@/lib/kalibrasi";
 import { jarakSingkat, siteManajer } from "@/lib/server/aksi-hp";
 import { PENGATUR_JADWAL, kalimatJadwal } from "@/lib/server/jadwal-ubah";
 import { statusBaca } from "@/lib/server/timesheet-berkas";
@@ -336,7 +337,7 @@ export const GET = tangani(async (req: Request) => {
       id: a.id,
       kode: a.kode_aset,
       nama: a.nama,
-      kalibrasiSampai: a.kalibrasi_sampai,
+      kalibrasiSampai: kalibrasiTerisi(a.kalibrasi_sampai) ?? "",
       kalibrasiLewat: String(a.kalibrasi_sampai) < hariIni,
       status: a.status,
       lokasi: a.lokasi,

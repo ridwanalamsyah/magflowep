@@ -1093,6 +1093,7 @@ export const ATURAN: Record<JenisKelola, Aturan> = {
       { nama: "nominal", label: "Nominal", tipe: "rupiah", wajib: true, min: 1 },
       { nama: "referensi_no", label: "Nomor tagihan terkait" },
       { nama: "akun", label: "Untuk apa", tipe: "pilih", opsi: OPSI_BANK, lebar: "penuh", petunjuk: "Kosongkan bila nomor tagihan sudah diisi." },
+      { nama: "project_id", label: "Untuk proyek", tipe: "pilih", sumber: "proyek", lebar: "penuh", petunjuk: "Isi bila uangnya langsung untuk satu proyek, supaya ikut dihitung sebagai biayanya." },
       { nama: "keterangan", label: "Keterangan", wajib: true, lebar: "penuh" },
     ],
     kunciData: (ctx, r) => bulanTertutup(ctx.admin, r.tanggal),

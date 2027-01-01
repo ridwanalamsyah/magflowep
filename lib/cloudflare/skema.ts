@@ -622,6 +622,7 @@ const RELASI_0002: Record<string, Record<string, RelasiMeta>> = {
     po_terima: { target: "po_terima", jenis: "m2o", kolomAsal: "po_terima_id", kolomTarget: "id" },
     employees: { target: "employees", jenis: "m2o", kolomAsal: "dibuat_oleh", kolomTarget: "id" },
   },
+  bank_transactions: { projects: { target: "projects", jenis: "m2o", kolomAsal: "project_id", kolomTarget: "id" } },
   stok_barang: { stok_mutasi: { target: "stok_mutasi", jenis: "o2m", kolomAsal: "id", kolomTarget: "stok_id" } },
   po_terima: {
     purchase_orders: { target: "purchase_orders", jenis: "m2o", kolomAsal: "po_id", kolomTarget: "id" },

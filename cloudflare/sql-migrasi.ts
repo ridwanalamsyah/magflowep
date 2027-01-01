@@ -641,5 +641,12 @@ export const MIGRASI: readonly { id: string; sql: readonly string[] }[] = [
       "ALTER TABLE payroll_lines ADD COLUMN upah_sakit INTEGER NOT NULL DEFAULT 0;",
       "ALTER TABLE payroll_lines ADD COLUMN upah_idle INTEGER NOT NULL DEFAULT 0;"
     ]
+  },
+  {
+    "id": "0035_bank_proyek",
+    "sql": [
+      "ALTER TABLE bank_transactions ADD COLUMN project_id TEXT REFERENCES projects(id);",
+      "CREATE INDEX IF NOT EXISTS idx_bank_transactions_project ON bank_transactions(project_id);"
+    ]
   }
 ];

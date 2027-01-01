@@ -1,5 +1,7 @@
+import { AKUN, AKUN_BIAYA, type Akun } from "../akun.ts";
 import { cocokProyek } from "../anggaran.ts";
 import { tulisQty } from "../barang.ts";
+import { hargaInvoice } from "../pajak-masa.ts";
 import type { KlienCloudflare } from "@/lib/cloudflare/client";
 
 /**
@@ -10,6 +12,7 @@ import type { KlienCloudflare } from "@/lib/cloudflare/client";
  * - upah     : biaya site di payroll (upah + makan + transport + tunjangan site + lembur)
  * - operasional : dana operasional site yang dicairkan (realisasi bila sudah ditutup),
  *                 reimburse yang disetujui, dan BBM kendaraan yang dipakai untuk proyek
+ * - bank : mutasi bank yang diberi nama proyek dan dipakai untuk biaya, dikelompokkan menurut kegunaannya
  */
 
 export const KATEGORI_BIAYA = ["material", "upah", "subkon", "alat", "operasional", "lainnya"] as const;
@@ -48,6 +51,7 @@ export interface BiayaProyek {
 }
 
 const n = (v: unknown) => Number(v ?? 0) || 0;
+const KATEGORI_BANK: Partial<Record<Akun, KategoriBiaya>> = { biayaProyek: "material", biayaSubkon: "subkon", biayaSewaAlat: "alat", upahProyek: "upah", bebanGaji: "upah", bebanBpjs: "upah" };
 const nol = () => Object.fromEntries(KATEGORI_BIAYA.map((k) => [k, 0])) as Record<KategoriBiaya, number>;
 
 export async function muatBiayaProyek(db: KlienCloudflare, projectId: string): Promise<BiayaProyek> {
@@ -56,7 +60,7 @@ export async function muatBiayaProyek(db: KlienCloudflare, projectId: string): P
   const siteIds = (sites ?? []).map((s) => s.id as string).concat("00000000-0000-0000-0000-000000000000");
   const cocokNama = (t: unknown) => !!p && cocokProyek(t, { kode: String(p.kode), nama: String(p.nama) });
 
-  const [rab, po, opn, pls, dana, rb, bbm, inv, stok] = await Promise.all([
+  const [rab, po, opn, pls, dana, rb, bbm, inv, stok, bank] = await Promise.all([
     db.from("project_budget").select("id, kategori, uraian, nilai").eq("project_id", projectId).order("kategori").order("created_at"),
     db.from("purchase_orders").select("nomor, vendor, uraian, nominal, created_at").eq("project_id", projectId).eq("status", "disetujui"),
     db.from("subcon_opnames").select("subkon, pekerjaan, proyek_nama, nominal_termin, status, created_at").in("status", ["disetujui", "lunas"]),
@@ -64,8 +68,9 @@ export async function muatBiayaProyek(db: KlienCloudflare, projectId: string): P
     db.from("dana_operasional").select("keperluan, nominal, realisasi, status, tanggal").in("site_id", siteIds).in("status", ["dicairkan", "selesai"]),
     db.from("reimbursements").select("kategori, keterangan, nominal, tanggal").eq("project_id", projectId).eq("status", "disetujui"),
     db.from("vehicle_logs").select("tujuan, bbm_rp, tanggal").eq("project_id", projectId).gt("bbm_rp", 0),
-    db.from("invoices").select("nominal, status").eq("project_id", projectId).neq("status", "draf"),
+    db.from("invoices").select("nominal, ppn, status").eq("project_id", projectId).neq("status", "draf"),
     db.from("stok_mutasi").select("jumlah, harga, tanggal, stok_barang(nama, satuan)").eq("project_id", projectId).gt("harga", 0),
+    db.from("bank_transactions").select("tanggal, arah, nominal, akun").eq("project_id", projectId).in("akun", AKUN_BIAYA),
   ]);
 
   const rincian: RincianRealisasi[] = [];
@@ -97,6 +102,16 @@ export async function muatBiayaProyek(db: KlienCloudflare, projectId: string): P
     const b = (Array.isArray(x.stok_barang) ? x.stok_barang[0] : x.stok_barang) as Record<string, unknown> | null;
     rincian.push({ kategori: "material", sumber: "Stok gudang", uraian: `${tulisQty(Math.abs(n(x.jumlah)))} ${b?.satuan ?? ""} ${b?.nama ?? "Barang"}${n(x.jumlah) > 0 ? " (dikembalikan)" : ""}`, tanggal: String(x.tanggal), nilai: -Math.sign(n(x.jumlah)) * Math.round(Math.abs(n(x.jumlah)) * n(x.harga)) });
   }
+  // Dijumlah per bulan dan kegunaan; baris satu per satu ada di halaman Mutasi bank.
+  const perBank = new Map<string, number>();
+  for (const x of bank.data ?? []) {
+    const k = `${String(x.tanggal).slice(0, 7)}|${x.akun}`;
+    perBank.set(k, (perBank.get(k) ?? 0) + (x.arah === "keluar" ? 1 : -1) * n(x.nominal));
+  }
+  for (const [k, nilai] of perBank) {
+    const [bulan, akun] = k.split("|") as [string, Akun];
+    rincian.push({ kategori: KATEGORI_BANK[akun] ?? "operasional", sumber: "Mutasi bank", uraian: `${AKUN[akun][1]} ${bulan}`, tanggal: `${bulan}-01`, nilai });
+  }
   rincian.sort((a, b) => b.tanggal.localeCompare(a.tanggal));
 
   const rabPer = nol();
@@ -106,8 +121,9 @@ export async function muatBiayaProyek(db: KlienCloudflare, projectId: string): P
   for (const r of rincian) realPer[r.kategori] += r.nilai;
   const totalRab = rabRows.reduce((s, r) => s + r.nilai, 0);
   const totalReal = rincian.reduce((s, r) => s + r.nilai, 0);
-  const tertagih = (inv.data ?? []).reduce((s, i) => s + n(i.nominal), 0);
-  const diterima = (inv.data ?? []).filter((i) => i.status === "lunas").reduce((s, i) => s + n(i.nominal), 0);
+  // Nilai kontrak belum termasuk PPN, jadi tagihannya juga dihitung sebelum PPN.
+  const tertagih = (inv.data ?? []).reduce((s, i) => s + hargaInvoice(i), 0);
+  const diterima = (inv.data ?? []).filter((i) => i.status === "lunas").reduce((s, i) => s + hargaInvoice(i), 0);
   const nilaiKontrak = n(p?.nilai_kontrak);
   return { rab: rabRows, rabPer, realPer, rincian, totalRab, totalReal, nilaiKontrak, modalDisetor: p?.modal_disetor ? n(p.modal_disetor) : null, tertagih, diterima, labaBerjalan: tertagih - totalReal, labaRencana: nilaiKontrak - totalRab };
 }
